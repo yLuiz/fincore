@@ -281,15 +281,6 @@ function FinanceApp({
           onNew={() => startEntry('expense')}
         />
       )}
-      {data && route.screen === 'catalog' && (
-        <CatalogScreen
-          api={api}
-          data={data}
-          onChanged={reload}
-          initialSection={route.section}
-          initialEditor={route.editor}
-        />
-      )}
       {data && screen === 'planning' && (
         <PlanningScreen
           showSeries={showSeries}
@@ -358,7 +349,19 @@ function FinanceApp({
           />
         </View>
       )}
-      {secondary ? (
+      {data && route.screen === 'catalog' ? (
+        <View style={shell.flex}>
+          <ErrorText error={error} />
+          {error && <Button title="Atualizar dados" onPress={reload} />}
+          <CatalogScreen
+            api={api}
+            data={data}
+            onChanged={reload}
+            initialSection={route.section}
+            initialEditor={route.editor}
+          />
+        </View>
+      ) : secondary ? (
         (route.screen !== 'entry' || !data) && renderPage(route.screen)
       ) : (
         <ScrollView

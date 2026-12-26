@@ -33,6 +33,8 @@ Cada caixa registra o aceite do usuário, não o resultado da compilação.
 - [ ] Teclado: o painel ativo se ajusta, o fundo permanece parado e o campo em edição continua acessível.
 - [ ] Painéis: abrir de baixo para cima, sem fade; descer ao selecionar uma opção, fechar pelo X, pelo fundo ou pelo botão Voltar.
 - [ ] Arraste vertical: expandir pela alça, recolher e fechar para baixo. Rolar listas compridas sem fechar no meio da rolagem.
+- [ ] Cadastros: deslizar nos dois sentidos entre Contas, Categorias e Estabelecimentos, com prévia durante o gesto. Conferir troca por toque, rolagem vertical independente e abertura do editor da seção correta.
+- [ ] Lançamentos: ao tocar ou deslizar, conferir a aba ativa e o campo de valor (fundo, R$ e números) em rosa avermelhado suave para Despesa, verde para Receita e azul-bebê para Transferência. Verificar a leitura com o campo vazio e preenchido.
 - [ ] Novo lançamento: deslizar horizontalmente entre Despesa, Receita e Transferência com prévia e rascunhos independentes. Também aceitar toque. Correções respeitam os tipos permitidos.
 - [ ] Repetição: despesas e receitas semanais, quinzenais (15 dias), mensais ou anuais, com quantidade, data final ou até cancelar. Confirmar manualmente ou efetivar no vencimento ao usar o app.
 - [ ] Parcelas: dividir o total em meses, distribuir centavos restantes nas primeiras parcelas e exibir a numeração no extrato.
@@ -60,6 +62,8 @@ Ver [decisão de plataformas e proposta técnica](IDEIAS.md#captura-de-transaç�
 
 ### Evidências técnicas — não equivalem ao aceite
 
+26/12/2026, 17:11:52 — atualização no Motorola sem desinstalar. TypeScript, 12 testes e build Android passaram. Conferidos na tela de despesa os fundos da aba (#FBEAE9) e do valor (#FCF0EF).
+
 26/12/2026, 16:17:21 (relógio do aparelho): atualização no Motorola Edge 70 Fusion via instalação no lugar, com data da primeira instalação preservada. TypeScript, nove testes locais e build Android passaram. No aparelho, o painel Pagamento expandiu pelo cabeçalho, recolheu e fechou em dois arrastes para baixo. O deslize lateral mudou de Despesa para Receita e depois Transferência. Nenhum lançamento de teste foi salvo no celular. Título e observação distintos foram conferidos em parcelas na base de teste.
 
 26/12/2026, 16:44:38 — atualização Android no Motorola com data de primeira instalação preservada. Build, TypeScript e 10 testes locais passaram. O teste Kotlin reproduziu os formatos da captura (Carteira e Nubank), exemplos simulados de PIX e avisos a ignorar. Verificados o registro do serviço, a tela Mais → Automação e a busca de aplicativos. A autorização não foi concedida pelo agente. Recepção real, variações de cada banco e confirmação do usuário seguem pendentes.
@@ -69,3 +73,5 @@ Ver [decisão de plataformas e proposta técnica](IDEIAS.md#captura-de-transaç�
 26/12/2026, 16:54:09 — atualização no lugar e abertura confirmadas pelo Android. Build, TypeScript e 12 testes passaram, incluindo preferência ausente/desligada, permissão, fontes e retorno do segundo plano. O Motorola estava em repouso na conferência visual. Não foi ativada a preferência pelo agente; o teste com avisos reais aguarda aceite.
 
 26/12/2026, 16:56:55 — atualização no Motorola, abertura confirmada e primeira instalação preservada. TypeScript, 12 testes e build Android passaram. A sincronização apareceu ligada após reabrir o painel; o trilho verde e o botão à direita foram conferidos no aparelho. A lista de fontes estava vazia e a captura contínua pausada. Aceite pendente.
+
+26/12/2026, 17:06:58 — navegação de Cadastros e cores de Lançamentos. TypeScript, 12 testes locais e build Android passaram. Atualização no lugar e abertura confirmadas no Motorola. Validação visual pendente: havia um painel aberto durante a verificação.

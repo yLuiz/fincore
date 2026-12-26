@@ -1,7 +1,8 @@
+import { SwipePages } from './SwipePages';
 import { Touch as Pressable } from './ui';
 import { FormScroll } from './KeyboardForm';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Keyboard, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { Keyboard, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FinanceApi } from './api';
 import { DateField } from './DateField';
@@ -47,22 +48,22 @@ type FormProps = {
   openCatalog: (section: 'accounts' | 'categories') => void;
 };
 
+const movementTones = {
+  expense: { background: '#FBEAE9', field: '#FCF0EF', text: '#914F52' },
+  income: { background: '#D3F1DE', field: '#E8F3E9', text: colors.green },
+  transfer: { background: '#D6EDFF', field: '#E7F4FF', text: '#125783' },
+  adjustment: undefined,
+};
+
 export function MovementForm(props: FormProps) {
   const { item, initialKind } = props;
   const [kind, setKind] = useState(item?.kind ?? initialKind);
-  const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const [width, setWidth] = useState(0);
   const kinds: MovementKind[] = !item
     ? ['expense', 'income', 'transfer']
     : item.kind === 'expense' || item.kind === 'income'
       ? ['expense', 'income']
       : [item.kind];
-  const index = kinds.indexOf(kind);
-  const adjusting = index < 0;
-  useLayoutEffect(() => {
-    if (width && index >= 0)
-      pager.current?.scrollTo({ x: index * width, animated: false });
-  }, [index, width]);
+  const adjusting = !kinds.includes(kind);
   function changeKind(next: MovementKind) {
     Keyboard.dismiss();
     setKind(next);
@@ -79,44 +80,23 @@ export function MovementForm(props: FormProps) {
             options={kinds.map((value) => ({
               value,
               label: movementKinds[value],
+              selectedTone: movementTones[value],
             }))}
             onChange={changeKind}
             segmented
           />
         </View>
       )}
-      <ScrollView
-        horizontal
-        ref={pager}
-        pagingEnabled
-        directionalLockEnabled
-        style={adjusting ? { display: 'none' } : { flex: 1 }}
-        scrollEnabled={kinds.length > 1}
-        showsHorizontalScrollIndicator={false}
-        onLayout={(e) => {
-          const w = e.nativeEvent.layout.width;
-          if (w) setWidth(w);
-        }}
-        onScrollBeginDrag={Keyboard.dismiss}
-        onMomentumScrollEnd={(e) => {
-          const next = kinds[Math.round(e.nativeEvent.contentOffset.x / width)];
-          if (next && next !== kind) changeKind(next);
-        }}
+      <SwipePages
+        pages={kinds}
+        selected={kind}
+        onChange={changeKind}
+        hidden={adjusting}
       >
-        {width > 0 &&
-          kinds.map((value) => (
-            <View
-              key={value}
-              style={{ width }}
-              accessibilityElementsHidden={value !== kind}
-              importantForAccessibility={
-                value === kind ? 'auto' : 'no-hide-descendants'
-              }
-            >
-              <MovementPage {...props} kind={value} changeKind={changeKind} />
-            </View>
-          ))}
-      </ScrollView>
+        {(value) => (
+          <MovementPage {...props} kind={value} changeKind={changeKind} />
+        )}
+      </SwipePages>
       {adjusting && (
         <MovementPage {...props} kind="adjustment" changeKind={changeKind} />
       )}
@@ -308,6 +288,7 @@ function MovementPage({
           label={split ? 'Valor total da compra' : 'Valor em reais'}
           prefix="R$"
           prominent
+          amountTone={movementTones[kind]}
           placeholder="0,00"
           value={amount}
           onChangeText={setAmount}

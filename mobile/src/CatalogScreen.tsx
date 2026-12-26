@@ -1,3 +1,6 @@
+import { SwipePages } from './SwipePages';
+import { FormScroll } from './KeyboardForm';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Touch as Pressable } from './ui';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -63,33 +66,34 @@ export function CatalogScreen({
   const account = data.overview.accounts.find(({ id }) => id === editing);
   const category = data.categories.find(({ id }) => id === editing);
   const place = data.places.find(({ id }) => id === editing);
-  const records =
-    section === 'accounts'
-      ? data.overview.accounts
-      : section === 'categories'
-        ? data.categories
-        : data.places;
+  const { bottom } = useSafeAreaInsets();
   const singular = {
     accounts: 'conta',
     categories: 'categoria',
     places: 'estabelecimento',
-  }[section];
-
+  };
+  const options = optionsOf(sections);
   return (
     <>
-      <Choices
-        label=""
-        value={section}
-        options={optionsOf(sections)}
-        segmented
-        onChange={(next) => {
-          setSection(next);
-          setEditing(null);
-        }}
-      />
+      <View
+        style={[catalog.content, { paddingHorizontal: 18, paddingVertical: 7 }]}
+      >
+        <Choices
+          label=""
+          value={section}
+          options={options}
+          segmented
+          onChange={(next) => {
+            setSection(next);
+            setEditing(null);
+          }}
+        />
+      </View>
       {editing && (
         <Sheet
-          title={(editing === 'new' ? 'Adicionar ' : 'Editar ') + singular}
+          title={
+            (editing === 'new' ? 'Adicionar ' : 'Editar ') + singular[section]
+          }
           close={() => setEditing(null)}
         >
           {section === 'accounts' && (
@@ -108,6 +112,56 @@ export function CatalogScreen({
           )}
         </Sheet>
       )}
+      <SwipePages
+        pages={options.map((o) => o.value)}
+        selected={section}
+        onChange={setSection}
+      >
+        {(page) => (
+          <CatalogPage
+            section={page}
+            data={data}
+            singular={singular[page]}
+            setEditing={(id) => {
+              setSection(page);
+              setEditing(id);
+            }}
+            bottom={bottom}
+          />
+        )}
+      </SwipePages>
+    </>
+  );
+}
+
+function CatalogPage({
+  section,
+  data,
+  singular,
+  setEditing,
+  bottom,
+}: {
+  section: CatalogSection;
+  data: Catalog;
+  singular: string;
+  setEditing: (id: string) => void;
+  bottom: number;
+}) {
+  const records =
+    section === 'accounts'
+      ? data.overview.accounts
+      : section === 'categories'
+        ? data.categories
+        : data.places;
+  return (
+    <FormScroll
+      style={{ flex: 1 }}
+      contentContainerStyle={[
+        styles.container,
+        catalog.content,
+        { paddingBottom: bottom + 23 },
+      ]}
+    >
       {records.length === 0 ? (
         <EmptyState
           icon={
@@ -191,7 +245,7 @@ export function CatalogScreen({
         variant="primary"
         onPress={() => setEditing('new')}
       />
-    </>
+    </FormScroll>
   );
 }
 
@@ -378,6 +432,7 @@ function PlaceEditor({ item, api, done }: FormProps & { item?: Place }) {
 }
 
 const catalog = StyleSheet.create({
+  content: { width: '100%', maxWidth: 560, alignSelf: 'center' },
   list: { paddingHorizontal: 11, paddingVertical: 1, gap: 0 },
   row: {
     flexDirection: 'row',

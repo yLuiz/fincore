@@ -198,6 +198,7 @@ export function Field({
   prefix,
   signed,
   prominent,
+  amountTone,
   style,
   multiline,
   accessory,
@@ -208,6 +209,7 @@ export function Field({
   prefix?: string;
   signed?: boolean;
   prominent?: boolean;
+  amountTone?: { field: string; text: string };
   accessory?: ReactNode;
 }) {
   const currency = prefix === 'R$';
@@ -223,21 +225,27 @@ export function Field({
         style={[
           control.inputFrame,
           prominent && control.prominent,
+          amountTone && { backgroundColor: amountTone.field },
           focused && control.focused,
           multiline && control.multiline,
         ]}
       >
         {icon && <Icon name={icon} size={17} color={colors.muted} />}
         {prefix && (
-          <Text style={prominent ? control.amountPrefix : styles.label}>
+          <Text
+            style={[
+              prominent ? control.amountPrefix : styles.label,
+              amountTone && { color: amountTone.text },
+            ]}
+          >
             {prefix}
           </Text>
         )}
         <TextInput
           ref={input}
           accessibilityLabel={label}
-          placeholderTextColor={colors.muted}
-          selectionColor={colors.green}
+          placeholderTextColor={amountTone?.text ?? colors.muted}
+          selectionColor={amountTone?.text ?? colors.green}
           autoCorrect={false}
           multiline={multiline}
           selectTextOnFocus={
@@ -263,6 +271,7 @@ export function Field({
             control.input,
             prominent && [
               control.amount,
+              amountTone && { color: amountTone.text },
               {
                 width:
                   Math.max(4, (props.value || props.placeholder || '').length) *
@@ -307,7 +316,12 @@ export function Field({
   );
 }
 
-type Option<T extends string> = { value: T; label: string; caption?: string };
+type Option<T extends string> = {
+  value: T;
+  label: string;
+  caption?: string;
+  selectedTone?: { background: string; text: string };
+};
 type Options<T extends string> = {
   label: string;
   value: T;
@@ -337,11 +351,20 @@ export function Choices<T extends string>({
                 segmented ? control.segment : control.choice,
                 selected &&
                   (segmented ? control.segmentActive : control.chipActive),
+                selected &&
+                  option.selectedTone && {
+                    backgroundColor: option.selectedTone.background,
+                  },
               ]}
               onPress={() => onChange(option.value)}
             >
               <Text
-                style={[control.choiceText, selected && control.activeText]}
+                style={[
+                  control.choiceText,
+                  selected && control.activeText,
+                  selected &&
+                    option.selectedTone && { color: option.selectedTone.text },
+                ]}
               >
                 {option.label}
               </Text>
