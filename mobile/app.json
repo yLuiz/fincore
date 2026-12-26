@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "FinCore",
+    "slug": "fincore",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "app.fincore.mobile",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "app.fincore.mobile",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "backgroundColor": "#11664D",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "./withShortCmakePaths.js",
+      "./withAlerts.js",
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/brand/simbolo.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#F4F7F3",
+          "imageWidth": 124
+        }
+      ]
+    ]
+  }
+}

@@ -1,0 +1,59 @@
+﻿<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FinCore · Tour do aplicativo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#162b23;background:radial-gradient(ellipse at 73% 45%,#c7e6d5,transparent 46%),#f4f7f3;font:15px "Segoe UI",sans-serif}header,main,.row,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:12px}header{padding:18px 5%;border-bottom:1px solid #162b2318}strong{font-size:23px;letter-spacing:-1px}strong i{display:inline-block;background:#11664d;color:white;border-radius:10px;padding:3px 11px;margin-right:9px}button,input,select{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;font-weight:600;padding:9px;border-radius:12px}button:hover{background:#d7ecdf;color:#103d31}main{max-width:1020px;margin:auto;padding:30px;min-height:calc(100svh - 77px)}article{width:48%}small{color:#50645b;display:block;font-size:13px;font-weight:400;margin:4px 0}em{font:700 12px monospace;letter-spacing:2px;color:#11664d}h1{font-size:clamp(42px,5vw,72px);letter-spacing:-.055em;line-height:1.02;margin:20px 0}p{font-size:18px;line-height:1.55;color:#50645b;max-width:420px;min-height:84px}#steps{display:flex;flex-wrap:wrap;gap:7px;margin:28px 0}#steps button,footer button{border:1px solid #cadad1;padding:10px 15px;font-size:14px}.active,.primary{background:#11664d!important;color:white!important}footer{justify-content:flex-start;margin:30px 0}footer button{font-size:20px}aside{width:min(380px,100%);height:clamp(620px,83vh,790px);border:8px solid #162b23;border-radius:42px;background:#f4f7f3;box-shadow:0 30px 55px #103d3129;overflow:hidden;display:flex;flex-direction:column;font-size:14px}.status{padding:11px 24px 3px;font-weight:bold;font-size:12px}section{padding:0 17px 18px;overflow:auto;flex:1;scrollbar-width:thin}h2{font-size:24px;letter-spacing:-.8px;margin:15px 0}h3{margin:21px 0 10px;font-size:17px}.card,.hero{background:white;padding:15px;border-radius:20px;border:1px solid #dce5dd;margin:8px 0}.hero{background:#103d31;color:white;padding:18px}.hero small{color:#c7f0d6}.amount{font-size:31px;letter-spacing:-1px;font-weight:700;margin:3px 0 16px}.line{padding:12px 0;border-bottom:1px solid #dce5dd;width:100%;text-align:left;border-radius:0}.line:last-child{border:0}.line span:first-child{flex:1}.pos{color:#11664d}.neg{color:#a13f35}.tag{background:#e6f4eb;color:#11664d;padding:7px 10px;border-radius:12px;font-size:12px}nav{background:white;border-top:1px solid #dce5dd;padding:8px 6px 13px;gap:0}nav button{font-size:11px;flex:1;padding:4px;color:#50645b}nav svg{display:block;margin:0 auto 5px;width:23px;height:23px}nav button:nth-child(3) svg{background:#11664d;color:white;border-radius:50%;padding:7px;width:36px;height:36px;margin-top:-13px}nav .pos{background:#e6f4eb}input,select,.primary{width:100%;padding:12px;border:1px solid #dce5dd;border-radius:12px;margin:6px 0 12px;background:white}label{font-weight:600}.tabs{display:flex;background:#e6f4eb;border-radius:13px;margin:12px 0}.tabs button{flex:1;font-size:13px;padding:10px 4px}progress{width:100%;accent-color:#11664d;margin-top:10px}summary{cursor:pointer}details small{line-height:1.6}button:disabled{opacity:.35;cursor:default}
+@media(max-width:780px){main{flex-direction:column;padding:18px 10px}article{width:min(100%,380px)}h1{font-size:34px;margin:8px 0}p{min-height:0;font-size:15px;margin:6px 0}#steps{flex-wrap:nowrap;overflow:auto;margin:12px 0}#steps button{white-space:nowrap}footer{display:none}header{padding:10px}aside{height:720px}}
+</style>
+<header><strong><i>F</i>FinCore</strong><button onclick="location.reload()">↻ Reiniciar demo</button></header>
+<main><article><em id="counter"></em><h1 id="heading"></h1><p id="copy"></p><div id="steps"></div><footer><button aria-label="Anterior" id="prev" onclick="go(index-1)">←</button><button id="next" onclick="go(index+1)">Próxima tela →</button></footer><small>Dados fictícios · Navegue pelo celular ou use as setas do teclado.</small></article>
+<aside><div class="row status">9:41 <span>▴ ▴ ▴　▰</span></div><section id="screenArea"></section><nav></nav></aside></main>
+<script>
+const pages=[
+['Início','Quanto posso gastar?','O saldo disponível já desconta o dinheiro de uso restrito e o que você reservou para suas metas. Toque no saldo para ocultar os valores.'],
+['Extrato','Para onde foi o dinheiro?','Filtre receitas e despesas de dezembro. Abra um lançamento para conferir a data, a conta e a categoria.'],
+['Lançar','Uma nova movimentação','Registre uma despesa, uma receita ou uma transferência. O exemplo atualiza o extrato e os saldos desta demonstração.'],
+['Planejar','Limites e metas','Compare os gastos com o orçamento de cada categoria ou confira quanto falta para atingir sua meta.'],
+['Mais','Organize suas finanças','Acesse os cadastros do aplicativo ou veja como funciona a revisão de um extrato bancário.'],
+['Cadastros','Contas, categorias e locais','Confira os saldos por conta e veja como as categorias e os estabelecimentos organizam os lançamentos.'],
+['Importar','Confira antes de importar','Abra o lote de exemplo para comparar as linhas do arquivo com o extrato e identificar possíveis duplicidades.'],
+['Acesso','Entrar no FinCore','Veja a tela de acesso. O botão Entrar abre a demonstração sem enviar credenciais.']
+];
+let index=0,tab=0,hidden=false,balances=[385000,200000,45000];
+const accounts=['Conta corrente','Poupança','Vale-alimentação'],cats=['Alimentação','Transporte','Moradia','Salário'];
+const rows=[['Mercado Central',-18550,0,0,22],['Posto Avenida',-20000,0,1,18],['Aluguel',-180000,0,2,10],['Salário',620000,0,3,5]];
+const money=n=>hidden?'••••':(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const card=s=>'<div class="card">'+s+'</div>',line=(a,b,c='')=>'<div class="row line"><span><b>'+a+'</b><small>'+c+'</small></span><b>'+b+'</b></div>';
+const tabs=names=>'<div class="tabs">'+names.map((n,i)=>'<button class="'+(i===tab?'active':'')+'" onclick="tab='+i+';render()">'+n+'</button>').join('')+'</div>';
+const sum=sign=>rows.reduce((s,r)=>s+(Math.sign(r[1])===sign?r[1]:0),0);
+const list=()=>card(accounts.map((a,i)=>line(a,money(balances[i]),i===2?'Uso restrito':'Livre')).join(''));
+function go(i){index=(i+pages.length)%pages.length;tab=0;hidden=false;render();screenArea.scrollTop=0}
+function render(){
+const [name,title,desc]=pages[index];counter.textContent='FINCORE MOBILE   /   0'+(index+1)+' DE 08';heading.textContent=title;copy.textContent=desc;
+steps.innerHTML=pages.map(([n],i)=>'<button class="'+(index===i?'active':'')+'" onclick="go('+i+')">'+n+'</button>').join('');
+steps.children[index].scrollIntoView({block:'nearest',inline:'nearest'});
+next.textContent=index===7?'Voltar ao início →':'Próxima tela →';
+const icons=['M3 10L12 3L21 10V21H15V14H9V21H3Z','M3 6H21M3 12H21M3 18H21','M12 4V20M4 12H20','M5 21V12M12 21V4M19 21V8','M4 12h1M11 12h1M18 12h1'];
+document.querySelector('nav').innerHTML=index===7?'':icons.map((d,i)=>'<button class="'+(i===Math.min(index,4)?'pos':'')+'" onclick="go('+i+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="'+d+'"/></svg>'+pages[i][0]+'</button>').join('');
+let s='<h2>'+['Olá, Luiz','Extrato','Novo lançamento','Planejamento','Mais','Cadastros','Importar extrato','FinCore'][index]+'</h2>';
+const total=balances.reduce((a,b)=>a+b),inc=sum(1),out=-sum(-1);
+if(!index)s+='<div class="hero" role="button" tabindex="0" onclick="hidden=!hidden;render()" onkeydown="if(event.key===\'Enter\')this.click()"><div class="row">Saldo disponível <span>'+ (hidden?'Mostrar':'Ocultar')+'</span></div><div class="amount">'+money(total-balances[2]-120000)+'</div><div class="row"><div><small>Total em contas</small><b>'+money(total)+'</b></div><div><small>Uso restrito</small><b>'+money(balances[2])+'</b></div></div><br><small>Reservado em metas</small><b>'+money(120000)+'</b></div><h3>Movimentação do mês</h3>'+card('<div class="row"><div class="pos">↗ Receitas<h3>'+money(inc)+'</h3></div><div class="neg">↘ Despesas<h3>'+money(out)+'</h3></div></div>'+line('Resultado do período',money(inc-out)))+'<h3>Minhas contas</h3>'+list()+'<h3>Últimos lançamentos</h3>'+transactions(rows.slice(0,3));
+if(index===1)s+='<small>Dezembro de 2026</small>'+tabs(['Todos','Receitas','Despesas'])+transactions(rows.filter(r=>!tab||(tab===1?r[1]>0:r[1]<0)));
+if(index===2){
+const field=(label,id,items)=>'<label>'+label+'<select name="'+id+'">'+items.map((x,i)=>'<option value="'+i+'">'+x+'</option>').join('')+'</select></label>';
+s+=tabs(['Despesa','Receita','Transferência'])+'<form onsubmit="save(event)"><label>Valor (R$)<input name="valueBR" required inputmode="decimal" pattern="[0-9]{1,8}([,.][0-9]{1,2})?" placeholder="0,00"></label>'+field(tab===2?'Origem':'Conta','acc',accounts)+(tab===2?field('Destino','dest',accounts):field('Categoria','cat',tab?['Salário']:cats.slice(0,3)))+'<label>Descrição<input name="memo" maxlength="32" placeholder="Ex.: Mercado"></label><small>Data: 25/12/2026</small><button class="primary">Salvar lançamento</button><div class="neg" id="error"></div></form>'}
+if(index===3)s+=tabs(['Orçamentos','Metas'])+(tab?meter('Reserva de emergência',120000,600000):'<small>Dezembro de 2026</small>'+[60000,40000,200000].map((limit,i)=>meter(cats[i],-rows.reduce((a,r)=>a+(r[3]===i?r[1]:0),0),limit)).join(''));
+if(index===4)s+=card([[5,'Cadastros','Contas, categorias e locais'],[6,'Importar extrato','Arquivos CSV e OFX'],[7,'Sair','Voltar ao acesso']].map(([i,a,b])=>'<button class="line" onclick="go('+i+')">'+a+'　›<small>'+b+'</small></button>').join(''));
+if(index===5)s+=tabs(['Contas','Categorias','Locais'])+(tab?card((tab===1?cats:['Mercado Central','Posto Avenida']).map(x=>line(x,'Ativo')).join('')):list());
+if(index===6)s+=card('<b>Conta corrente</b><small>Formatos aceitos: CSV e OFX</small>')+'<h3>Lotes recentes</h3>'+card('<details><summary>dezembro.ofx · 2 linhas</summary>'+line('Mercado Central','−R$ 185,50','22/12 · Possível duplicidade')+line('Farmácia','−R$ 42,00','23/12 · Sem correspondência')+'</details>');
+if(index===7)s+=card('<label>E-mail<input disabled value="luiz@example.com"></label><label>Senha<input disabled value="••••••••"></label><button class="primary" onclick="go(0)">Entrar</button>');
+screenArea.innerHTML=s}
+function transactions(items){return items.map(([a,v,b,c,d,dest,amount])=>card('<details><summary><b>'+a+'</b> <span class="'+(v<0?'neg':'pos')+'">'+money(v||amount)+'</span></summary><small>'+d+'/12/2026 · '+accounts[b]+'<br>'+(v?cats[c]:'Transferência para '+accounts[dest])+'</small></details>')).join('')}
+function meter(a,v,max){return card(line(a,Math.round(v/max*100)+'%',money(v)+' de '+money(max))+'<progress max="'+max+'" value="'+v+'"></progress>'+ (v>max?'Excesso: '+money(v-max):'Faltam '+money(max-v)))}
+function save(event){event.preventDefault();const f=new FormData(event.target),v=Math.round(Number(f.get('valueBR').replace(',','.'))*100),a=+f.get('acc'),b=+f.get('dest');
+if(!v||tab===2&&a===b){document.getElementById('error').textContent=!v?'Informe um valor positivo.':'Escolha contas diferentes.';return}
+balances[a]+=tab===1?v:-v;if(tab===2)balances[b]+=v;
+const el=document.createElement('span');el.textContent=f.get('memo').trim()||['Despesa','Receita','Transferência'][tab];
+rows.unshift([el.innerHTML,[-v,v,0][tab],a,[+f.get('cat'),3,-1][tab],25,b,v]);go(1)}
+document.addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(e.key==='ArrowRight')go(index+1);if(e.key==='ArrowLeft')go(index-1)});render()
+</script></html>
