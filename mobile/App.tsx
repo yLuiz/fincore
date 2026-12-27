@@ -2,7 +2,12 @@ import { Automation, useNotificationSync } from './src/Automation';
 import { Touch as Pressable } from './src/ui';
 import { Brand } from './src/Brand';
 import { FormScroll, KeyboardWindow } from './src/KeyboardForm';
-import { Access, endSession } from './src/Access';
+import {
+  Access,
+  endSession,
+  ProfileEditor,
+  type LocalProfile,
+} from './src/Access';
 import { expo } from './app.json';
 import {
   useRef,
@@ -35,6 +40,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import storage from 'expo-sqlite/kv-store';
 import { createLocalApi } from './src/local';
 import { CatalogScreen, type CatalogSection } from './src/CatalogScreen';
+import { ImportsScreen } from './src/ImportsScreen';
 import { HomeScreen } from './src/HomeScreen';
 import { LedgerScreen, MovementPanel } from './src/LedgerScreen';
 import { MovementForm } from './src/MovementForm';
@@ -67,9 +73,16 @@ const api = createLocalApi(storage);
 type Destination = 'home' | 'ledger' | 'planning' | 'more';
 type Route =
   | { screen: Destination }
-  | { screen: 'entry'; kind: MovementKind; editing?: MovementDetail }
+  | { screen: 'imports' }
+  | {
+      screen: 'entry';
+      kind: MovementKind;
+      series?: boolean;
+      editing?: MovementDetail;
+    }
   | { screen: 'catalog'; section?: CatalogSection; editor?: string };
 const titles: Partial<Record<Route['screen'], string>> = {
+  imports: 'Importar extrato',
   entry: 'Novo lançamento',
   catalog: 'Cadastros',
   more: 'Mais',
@@ -88,7 +101,7 @@ const tabs = [
 }>;
 
 export default function App() {
-  const [email, setEmail] = useState('');
+  const [profile, setProfile] = useState<LocalProfile>();
   const [fontsLoaded, fontError] = useFonts({
     ...Ionicons.font,
     Manrope_500Medium,
@@ -105,16 +118,17 @@ export default function App() {
             <View style={shell.center}>
               <Loading label="Abrindo o FinCore…" />
             </View>
-          ) : email ? (
+          ) : profile ? (
             <FinanceApp
-              email={email}
+              profile={profile}
+              onSaved={setProfile}
               logout={async () => {
                 await endSession();
-                setEmail('');
+                setProfile(undefined);
               }}
             />
           ) : (
-            <Access enter={setEmail} />
+            <Access enter={setProfile} />
           )}
         </KeyboardWindow>
       </SafeAreaView>
@@ -123,14 +137,16 @@ export default function App() {
 }
 
 function FinanceApp({
-  email,
+  profile,
+  onSaved,
   logout,
 }: {
-  email: string;
+  profile: LocalProfile;
+  onSaved: (profile: LocalProfile) => void;
   logout: () => Promise<void>;
 }) {
   const sync = useNotificationSync(api);
-  const name = email.split('@')[0];
+  const name = profile.name || profile.email.split('@')[0];
   const [route, setRoute] = useState<Route>({ screen: 'home' });
   const [parents, setParents] = useState<Route[]>([]);
   const [selectedMovement, setSelectedMovement] = useState<string>();
@@ -138,7 +154,7 @@ function FinanceApp({
   const [data, setData] = useState<Catalog | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  const [showSeries, setShowSeries] = useState(false);
+  const [seriesKind, setSeriesKind] = useState<'income' | 'expense'>();
   const [revision, setRevision] = useState(0);
   const { bottom } = useSafeAreaInsets();
 
@@ -187,7 +203,13 @@ function FinanceApp({
     setRoute({ screen });
   };
   const push = (next: Route) => {
-    setShowSeries(false);
+    if (
+      next.screen === 'entry' &&
+      next.series &&
+      (next.kind === 'income' || next.kind === 'expense')
+    )
+      setSeriesKind(next.kind);
+    else if (route.screen !== 'entry') setSeriesKind(undefined);
     setParents((current) => [...current, route]);
     setRoute(next);
   };
@@ -213,8 +235,13 @@ function FinanceApp({
   const title =
     route.screen === 'entry' && route.editing
       ? 'Corrigir lançamento'
-      : titles[route.screen];
-  const secondary = route.screen === 'entry' || route.screen === 'catalog';
+      : route.screen === 'entry' && route.series
+        ? 'Nova recorrência'
+        : titles[route.screen];
+  const secondary =
+    route.screen === 'imports' ||
+    route.screen === 'entry' ||
+    route.screen === 'catalog';
 
   const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [width, setWidth] = useState(0);
@@ -283,20 +310,28 @@ function FinanceApp({
       )}
       {data && screen === 'planning' && (
         <PlanningScreen
-          showSeries={showSeries}
+          seriesKind={seriesKind}
+          onCreateSeries={(kind) =>
+            push({ screen: 'entry', kind, series: true })
+          }
           revision={revision}
           api={api}
           data={data}
           onChanged={reload}
         />
       )}
+      {screen === 'imports' && data && (
+        <ImportsScreen api={api} data={data} onChanged={reload} />
+      )}
       {screen === 'more' && (
         <MoreScreen
           sync={sync}
           data={data}
           changed={reload}
-          email={email}
+          profile={profile}
+          onSaved={onSaved}
           logout={logout}
+          importFile={() => push({ screen: 'imports' })}
           open={() => push({ screen: 'catalog' })}
         />
       )}
@@ -333,13 +368,14 @@ function FinanceApp({
             api={api}
             data={data}
             initialKind={draft.kind}
+            series={draft.series}
             item={draft.editing?.movement}
             allocations={draft.editing?.allocations}
             done={(scheduled) => {
               reload();
               if (draft.editing) back();
               else if (scheduled) {
-                setShowSeries(true);
+                setSeriesKind(scheduled);
                 go('planning');
               } else go('ledger');
             }}
@@ -473,9 +509,9 @@ function FinanceApp({
 function Avatar({ name, onPress }: { name: string; onPress?: () => void }) {
   const initials = name
     .trim()
-    .split(/s+/)
+    .split(/\s+/)
     .slice(0, 2)
-    .map((part) => part[0])
+    .map((part) => Array.from(part)[0])
     .join('')
     .toLocaleUpperCase('pt-BR');
   const text = <Text style={shell.initials}>{initials || 'FC'}</Text>;
@@ -494,36 +530,66 @@ function Avatar({ name, onPress }: { name: string; onPress?: () => void }) {
 }
 
 function MoreScreen({
+  importFile,
   sync,
   data,
   changed,
   open,
-  email,
+  profile,
+  onSaved,
   logout,
 }: {
-  email: string;
+  profile: LocalProfile;
+  onSaved: (profile: LocalProfile) => void;
   logout: () => Promise<void>;
+  importFile: () => void;
   open: () => void;
   sync: ReturnType<typeof useNotificationSync>;
   data: Catalog | null;
   changed: () => void;
 }) {
+  const [editing, setEditing] = useState(false);
+  const name = profile.name || profile.email.split('@')[0];
   return (
     <>
       <Text accessibilityRole="header" style={styles.heading}>
         Mais
       </Text>
       <Card style={shell.profile}>
-        <Avatar name="Local" />
+        <Avatar name={name} onPress={() => setEditing(true)} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.label}>{email}</Text>
+          <Text style={styles.label}>{name}</Text>
+          <Text style={styles.hint} numberOfLines={1}>
+            {profile.email}
+          </Text>
           <Text style={styles.hint} numberOfLines={1}>
             Dados locais · Sem sincronização
           </Text>
         </View>
       </Card>
+      {editing && (
+        <ProfileEditor
+          profile={profile}
+          onSaved={onSaved}
+          close={() => setEditing(false)}
+        />
+      )}
       <Card style={shell.menu}>
         <MenuRow
+          icon="person-outline"
+          title="Minha conta"
+          subtitle="Editar nome e e-mail"
+          onPress={() => setEditing(true)}
+        />
+        <MenuRow
+          divided
+          icon="document-text-outline"
+          title="Importar extrato"
+          subtitle="Revisar arquivo CSV ou OFX"
+          onPress={importFile}
+        />
+        <MenuRow
+          divided
           icon="albums-outline"
           title="Cadastros"
           subtitle="Contas, categorias e locais"

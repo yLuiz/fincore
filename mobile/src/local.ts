@@ -1,5 +1,13 @@
-﻿import type { FinanceApi } from './api';
+﻿import {
+  preview,
+  prepare,
+  readImports,
+  resolve,
+  type ImportState,
+} from './localImports.ts';
+import type { FinanceApi } from './api';
 import type {
+  MonthlyPlan,
   Schedule,
   Upcoming,
   Account,
@@ -35,7 +43,7 @@ export type AlertMemory = {
   rules: Record<string, AlertRule>;
   handled: Record<string, number>;
 };
-type State = {
+type State = ImportState & {
   alerts?: AlertMemory;
   version: 1;
   seq: number;
@@ -94,6 +102,14 @@ function overview(s: State) {
   );
   function add(id: string, n: bigint) {
     balances.set(id, balances.get(id)! + n);
+  }
+  // Opening reserves outside the recorded account add to both balance and held funds.
+  // Keep these adjustments even after the goal is closed.
+  for (const goal of s.goals) {
+    for (const entry of s.entries[goal.id]) {
+      if (entry.adjustment === 'external')
+        add(goal.accountId, BigInt(entry.amountCents));
+    }
   }
   for (const { movement: m } of s.movements) {
     if (m.canceled) continue;
@@ -244,11 +260,124 @@ function settle(s: State, now: string) {
   return changed;
 }
 
+function monthNumber(month: string) {
+  const [y, m] = month.split('-').map(Number);
+  return y * 12 + m - 1;
+}
+
+function monthlyPlan(s: State, month: string, now: string): MonthlyPlan {
+  check(validDate(month + '-01'), 'Mês inválido.');
+  let income = 0n,
+    recurring = 0n,
+    extra = 0n,
+    deposits = 0n,
+    released = 0n;
+  const budgets = s.budgets.filter((b) => b.month === month);
+  const balances = new Map(budgets.map((b) => [b.id, BigInt(b.limitCents)]));
+  function consume(id: string, amount: bigint) {
+    const left = balances.get(id);
+    if (left !== undefined) balances.set(id, positive(left - amount));
+  }
+  for (const { movement: m, allocations } of s.movements) {
+    if (m.canceled || !m.effectiveDate.startsWith(month)) continue;
+    const amount = BigInt(m.amountCents);
+    if (m.kind === 'income') income += amount;
+    if (m.kind !== 'expense') continue;
+    if (m.repeatLabel) recurring += amount;
+    else extra += amount;
+    for (const a of allocations) consume(a.budgetId, BigInt(a.amountCents));
+  }
+  for (const r of s.series) {
+    for (const item of outstanding(r)) {
+      const period = item.date.slice(0, 7);
+      if (period > month) break;
+      if (period !== month) continue;
+      const amount = BigInt(item.amountCents);
+      if (item.kind === 'income') {
+        income += amount;
+        continue;
+      }
+      recurring += amount;
+      const manual =
+        item.index === 0 ? r.template.budgetAllocations : undefined;
+      if (manual)
+        for (const a of manual) consume(a.budgetId, BigInt(a.amountCents));
+      else {
+        const budget = budgets.find((b) =>
+          b.categoryIds?.includes(item.categoryId),
+        );
+        if (budget) consume(budget.id, amount);
+      }
+    }
+  }
+  const current = now.slice(0, 7);
+  for (const g of s.goals) {
+    let paid = 0n,
+      currentPaid = 0n;
+    for (const e of s.entries[g.id]) {
+      if (e.adjustment) continue;
+      const date = new Date(e.recordedAt);
+      const period =
+        e.month ??
+        date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+      const n = BigInt(e.amountCents);
+      if (period === current && !e.movementId && n > 0n) currentPaid += n;
+      if (period !== month) continue;
+      if (e.movementId) released -= n;
+      else if (n > 0n) paid += n;
+      else released -= n;
+    }
+    deposits += paid;
+    if (g.archived || !g.dueDate || month < current) continue;
+    const due = monthNumber(g.dueDate);
+    const start = Math.max(
+      monthNumber(current),
+      Math.min(due, monthNumber(g.planningFrom ?? current) + 1),
+    );
+    const index = monthNumber(month) - start;
+    if (index < 0 || monthNumber(month) > due) continue;
+    // Reserve this month's unpaid share before spreading the rest over future months.
+    let left = BigInt(g.remainingCents);
+    let count = BigInt(due - start + 1);
+    if (start === monthNumber(current)) {
+      const share = positive(
+        (left + currentPaid + count - 1n) / count - currentPaid,
+      );
+      if (index === 0) {
+        deposits += share;
+        continue;
+      }
+      left -= share;
+      count--;
+    }
+    const offset = BigInt(index - (start === monthNumber(current) ? 1 : 0));
+    deposits += left / count + (offset < left % count ? 1n : 0n);
+  }
+  const limits = sum(budgets.map((b) => b.limitCents));
+  const unused = [...balances.values()].reduce((a, b) => a + b, 0n);
+  const committed = recurring + extra + unused + deposits;
+  return {
+    income: String(income),
+    recurring: String(recurring),
+    extra: String(extra),
+    budgets: String(limits),
+    covered: String(limits - unused),
+    deposits: String(deposits),
+    released: String(released),
+    committed: String(committed),
+    remaining: String(income + released - committed),
+  };
+}
+
 function read(s: State, path: string, now: string) {
   const [route, query] = path.split('?'),
     [, kind, id, action] = route.split('/');
   const q = new URLSearchParams(query);
   switch (kind) {
+    case 'imports':
+      return readImports(s, path);
+    case 'monthly-plan':
+      return monthlyPlan(s, q.get('month') ?? '', now);
     case 'forecast': {
       const through = q.get('through') || now;
       check(
@@ -286,7 +415,11 @@ function read(s: State, path: string, now: string) {
     case 'places':
       return s[kind];
     case 'goals':
-      return action === 'history' ? s.entries[id] : s.goals;
+      return action === 'history'
+        ? s.entries[id]
+        : s.goals
+            .filter((g) => !!g.archived === (q.get('archived') === 'true'))
+            .map((g) => ({ ...g, hasHistory: s.entries[g.id].length > 0 }));
     case 'budgets':
       return s.budgets
         .filter((b) => b.month === q.get('month'))
@@ -372,6 +505,13 @@ type Input = Omit<Movement, 'amountCents'> & {
   action: string;
   budgetAllocations?: { budgetId: string; amountCents: number }[];
 };
+function setReserved(goal: Goal, held: bigint) {
+  const target = BigInt(goal.targetCents);
+  goal.reservedCents = String(held);
+  goal.remainingCents = String(positive(target - held));
+  goal.progressHundredths = String((held * 10000n) / target);
+}
+
 function update(s: State, path: string, body: object, now = today()) {
   const [, kind, id, action] = path.split('/');
   const data = body as Input;
@@ -420,6 +560,7 @@ function update(s: State, path: string, body: object, now = today()) {
   if (kind === 'series') {
     if (!id) {
       const { schedule, ...template } = body as Input & { schedule: Schedule };
+      check(!data.goalId, 'Use o cofrinho em uma despesa avulsa.');
       const { count, until, frequency, installments } = schedule;
       check(
         ['weekly', 'fortnight', 'monthly', 'annual'].includes(frequency),
@@ -530,9 +671,38 @@ function update(s: State, path: string, body: object, now = today()) {
           version: (previous?.movement.version ?? 0) + 1,
           canceled: false,
         };
+    const automatic = m.kind === 'expense' && budgetAllocations === undefined;
+    const matched =
+      automatic &&
+      s.budgets.find(
+        (b) =>
+          b.month === m.effectiveDate.slice(0, 7) &&
+          b.categoryIds?.includes(m.categoryId!),
+      );
+    if (!cancel) {
+      m.automaticBudget = automatic;
+      delete m.goalName;
+      if (m.goalId) {
+        const goal = find(s.goals, m.goalId);
+        check(
+          !goal.archived || previous?.movement.goalId === goal.id,
+          'Cofrinho arquivado.',
+        );
+        check(
+          m.kind === 'expense' && goal.accountId === m.accountId,
+          'Conta incompatível com o cofrinho.',
+        );
+        m.goalName = goal.name;
+      }
+    }
     const allocations: BudgetAllocation[] = cancel
       ? previous!.allocations
-      : (budgetAllocations ?? []).map((a) => {
+      : (
+          budgetAllocations ??
+          (matched
+            ? [{ budgetId: matched.id, amountCents: data.amountCents }]
+            : [])
+        ).map((a) => {
           const b = find(s.budgets, a.budgetId);
           check(
             m.kind === 'expense' && m.effectiveDate.startsWith(b.month),
@@ -572,6 +742,35 @@ function update(s: State, path: string, body: object, now = today()) {
         'A soma supera o valor da despesa.',
       );
     }
+    const old = previous?.movement;
+    const funding = new Set([old?.goalId, cancel ? undefined : m.goalId]);
+    for (const goalId of funding) {
+      if (!goalId) continue;
+      const delta =
+        (old?.goalId === goalId ? BigInt(old.amountCents) : 0n) -
+        (!cancel && m.goalId === goalId ? BigInt(m.amountCents) : 0n);
+      if (!delta) continue;
+      const goal = find(s.goals, goalId);
+      // Refunds after closure belong to the account's free balance.
+      if (goal.archived) {
+        check(delta > 0n, 'Não é possível gastar de um cofrinho arquivado.');
+        continue;
+      }
+      const held = BigInt(goal.reservedCents) + delta;
+      check(held >= 0n, 'Saldo insuficiente no cofrinho.');
+      const label = delta > 0n ? 'Estorno' : 'Despesa';
+      s.entries[goalId].unshift({
+        id: String(++s.seq),
+        movementId: uid,
+        month:
+          (delta > 0n ? old : m)?.effectiveDate.slice(0, 7) ?? now.slice(0, 7),
+        amountCents: String(delta),
+        recordedAt,
+        description:
+          label + ' · ' + ((delta > 0n ? old : m)?.title || '#' + uid),
+      });
+      setReserved(goal, held);
+    }
     const detail: MovementDetail = {
       movement: m,
       allocations,
@@ -589,37 +788,146 @@ function update(s: State, path: string, body: object, now = today()) {
     else s.movements.unshift(detail);
     return;
   }
-  if (kind === 'goals' && action === 'entries') {
+  if (kind === 'goals' && id) {
     const goal = find(s.goals, id);
-    const n =
-      BigInt(cents(data.amountCents)) * (data.action === 'deposit' ? 1n : -1n);
-    if (n > 0n) {
+    check(!goal.archived, 'Cofrinho arquivado.');
+    const balance = BigInt(goal.reservedCents);
+    if (!action) {
+      const edit = body as {
+        name: string;
+        targetCents: number;
+        dueDate?: string;
+      };
+      const name = edit.name?.trim();
+      check(name, 'Informe um nome.');
+      check(!edit.dueDate || validDate(edit.dueDate), 'Prazo inválido.');
+      const target = cents(edit.targetCents);
+      Object.assign(goal, {
+        name,
+        targetCents: target,
+        dueDate: edit.dueDate || null,
+      });
+      setReserved(goal, balance);
+      return;
+    }
+    if (action === 'delete') {
+      check(
+        !balance && !s.entries[id].length,
+        'Só é possível excluir cofrinhos sem saldo e sem histórico.',
+      );
+      s.goals.splice(s.goals.indexOf(goal), 1);
+      delete s.entries[id];
+      return;
+    }
+    if (action === 'archive' || action === 'close') {
+      if (action === 'archive')
+        check(!balance, 'Encerre o cofrinho para liberar o saldo.');
+      if (action === 'close') {
+        check(
+          (body as { reservedCents: string }).reservedCents ===
+            goal.reservedCents,
+          'O saldo mudou. Confira o valor novamente.',
+        );
+        if (balance) {
+          s.entries[id].unshift({
+            id: String(++s.seq),
+            amountCents: String(-balance),
+            recordedAt,
+            description: 'Encerramento',
+            month: now.slice(0, 7),
+          });
+          setReserved(goal, 0n);
+        }
+      }
+      goal.archived = true;
+      return;
+    }
+    check(action === 'entries', 'Operação inválida.');
+    const input = body as {
+      adjustment?: GoalEntry['adjustment'];
+      expectedReserved?: string;
+    };
+    const adjust = data.action === 'adjust';
+    check(
+      adjust || data.action === 'deposit' || data.action === 'withdrawal',
+      'Operação inválida.',
+    );
+    const adjustment = adjust ? input.adjustment : undefined;
+    if (adjust) {
+      check(
+        adjustment === 'account' || adjustment === 'external',
+        'Selecione como ajustar o saldo.',
+      );
+      check(
+        input.expectedReserved === goal.reservedCents,
+        'O saldo mudou. Reabra o ajuste.',
+      );
+    }
+    const amount =
+      adjust && data.amountCents === 0 ? 0n : BigInt(cents(data.amountCents));
+    const n = adjust
+      ? amount - balance
+      : data.action === 'deposit'
+        ? amount
+        : -amount;
+    check(n !== 0n, 'O saldo informado já está reservado.');
+    if (n > 0n && adjustment !== 'external') {
       const account = find(overview(s).accounts, goal.accountId);
       check(
         n <= BigInt(account.availableCents),
         'Saldo livre insuficiente para este aporte.',
       );
     }
-    const held = BigInt(goal.reservedCents) + n,
-      target = BigInt(goal.targetCents);
-    check(held >= 0n && held <= target, 'Confira o saldo e o limite da meta.');
+    const held = balance + n;
+    check(held >= 0n, 'Saldo insuficiente no cofrinho.');
     s.entries[id].unshift({
       id: String(++s.seq),
       amountCents: String(n),
+      adjustment,
+      description:
+        adjustment === 'external'
+          ? 'Ajuste de saldo externo'
+          : adjustment === 'account'
+            ? 'Ajuste de reserva na conta'
+            : undefined,
+      month: now.slice(0, 7),
       recordedAt,
     });
-    Object.assign(goal, {
-      reservedCents: String(held),
-      remainingCents: String(target - held),
-      progressHundredths: String((held * 10000n) / target),
-    });
+    setReserved(goal, held);
     return;
   }
-  if (kind === 'budgets' && id) {
-    find(s.budgets, id).limitCents = cents(
-      (body as { limitCents: number }).limitCents,
-    );
-    return;
+  if (kind === 'budgets') {
+    const current = id ? find(s.budgets, id) : undefined;
+    const input = body as {
+      categoryIds?: string[];
+      month: string;
+      limitCents: number;
+    };
+    const month = current?.month ?? input.month;
+    const categoryIds = input.categoryIds ?? current?.categoryIds ?? [];
+    for (const cid of categoryIds) {
+      const category = find(s.categories, cid);
+      check(
+        category.kind === 'expense' &&
+          (!category.archived || current?.categoryIds?.includes(cid)),
+        'Categoria de despesa inválida.',
+      );
+      const conflict = s.budgets.find(
+        (b) => b.id !== id && b.month === month && b.categoryIds?.includes(cid),
+      );
+      check(
+        !conflict,
+        category.name +
+          ' já está vinculada a ' +
+          conflict?.name +
+          ' neste mês.',
+      );
+    }
+    if (current) {
+      current.limitCents = cents(input.limitCents);
+      current.categoryIds = categoryIds;
+      return;
+    }
   }
   const name = data.name?.trim();
   check(name, 'Informe um nome.');
@@ -703,6 +1011,7 @@ function update(s: State, path: string, body: object, now = today()) {
       s.entries[uid] = [];
       s.goals.push({
         ...base,
+        planningFrom: now.slice(0, 7),
         accountId: g.accountId,
         dueDate: g.dueDate ?? null,
         targetCents: cents(g.targetCents),
@@ -744,7 +1053,12 @@ export function createLocalApi(storage: Storage, clock = today): FinanceApi {
       const task = pending.then(async () => {
         const s = await load();
         const now = clock();
-        if (settle(s, now)) {
+        const initialPlan =
+          path.startsWith('/monthly-plan?') &&
+          s.goals.some((g) => !g.planningFrom);
+        if (initialPlan)
+          for (const goal of s.goals) goal.planningFrom ??= now.slice(0, 7);
+        if (settle(s, now) || initialPlan) {
           overview(s);
           await storage.setItem(key, JSON.stringify(s));
         }
@@ -761,14 +1075,29 @@ export function createLocalApi(storage: Storage, clock = today): FinanceApi {
         const s = await load();
         const now = clock();
         settle(s, now);
-        update(s, path, body, now);
+        if (path === '/imports/preview')
+          return preview(body as Parameters<typeof preview>[0]);
+        let result;
+        if (path === '/imports')
+          result = prepare(s, body as Parameters<typeof prepare>[1]);
+        else if (
+          path.startsWith('/imports/items/') &&
+          path.endsWith('/resolve')
+        )
+          resolve(s, path.split('/')[3], body, now, (draft) =>
+            update(s, '/movements', draft, now),
+          );
+        else update(s, path, body, now);
         settle(s, now);
         overview(s);
         await storage.setItem(key, JSON.stringify(s));
+        return result;
       });
-      pending = task.catch(() => {});
-      await task;
-      return undefined as T;
+      pending = task.then(
+        () => {},
+        () => {},
+      );
+      return (await task) as T;
     },
   };
 }

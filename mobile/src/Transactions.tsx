@@ -35,7 +35,11 @@ export function movementPresentation(item: Movement, data: Catalog) {
       : item.kind === 'expense'
         ? place || category || item.note || 'Despesa'
         : movementKinds[item.kind];
-  const accountPath = destination ? account + ' → ' + destination : account;
+  const accountPath = item.goalName
+    ? item.goalName + ' · ' + account
+    : destination
+      ? account + ' → ' + destination
+      : account;
   const subtitle =
     category && category !== title
       ? category + ' · ' + accountPath

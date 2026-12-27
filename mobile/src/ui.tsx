@@ -251,13 +251,13 @@ export function Field({
           selectTextOnFocus={
             !edited && Boolean(props.value ?? props.defaultValue)
           }
-          placeholder={currency ? '0,00' : undefined}
-          keyboardType={currency ? 'decimal-pad' : undefined}
+          placeholder={currency ? '00,00' : undefined}
+          keyboardType={currency ? 'number-pad' : undefined}
           {...props}
           onChangeText={(text) => {
             setEdited(true);
             if (currency) {
-              const masked = maskMoney(text, !!signed, false, props.value);
+              const masked = maskMoney(text, !!signed, props.value);
               if (masked !== null) props.onChangeText?.(masked);
             } else {
               props.onChangeText?.(
@@ -274,7 +274,7 @@ export function Field({
               amountTone && { color: amountTone.text },
               {
                 width:
-                  Math.max(4, (props.value || props.placeholder || '').length) *
+                  Math.max(5, (props.value || props.placeholder || '').length) *
                   22 *
                   fontScale,
               },
@@ -289,11 +289,6 @@ export function Field({
           }}
           onBlur={(event) => {
             setFocused(false);
-            if (currency && props.value && props.value !== '-') {
-              props.onChangeText?.(
-                maskMoney(props.value, !!signed, true) ?? props.value,
-              );
-            }
             props.onBlur?.(event);
           }}
         />
@@ -1097,9 +1092,7 @@ export function money(cents: string): string {
 }
 
 export function editMoney(cents: string): string {
-  const negative = cents.startsWith('-');
-  const digits = (negative ? cents.slice(1) : cents).padStart(3, '0');
-  return (negative ? '-' : '') + digits.slice(0, -2) + ',' + digits.slice(-2);
+  return maskMoney(cents, true) ?? '';
 }
 
 export function parseMoney(input: string, signed = false): number {

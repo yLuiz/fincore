@@ -9,6 +9,7 @@ import { DateField } from './DateField';
 import {
   movementKinds,
   paymentMethods,
+  type Goal,
   type Budget,
   type BudgetAllocation,
   type Catalog,
@@ -44,7 +45,8 @@ type FormProps = {
   initialKind: MovementKind;
   item?: Movement;
   allocations?: BudgetAllocation[];
-  done: (scheduled: boolean) => void;
+  series?: boolean;
+  done: (scheduled: 'income' | 'expense' | false) => void;
   openCatalog: (section: 'accounts' | 'categories') => void;
 };
 
@@ -58,11 +60,13 @@ const movementTones = {
 export function MovementForm(props: FormProps) {
   const { item, initialKind } = props;
   const [kind, setKind] = useState(item?.kind ?? initialKind);
-  const kinds: MovementKind[] = !item
-    ? ['expense', 'income', 'transfer']
-    : item.kind === 'expense' || item.kind === 'income'
-      ? ['expense', 'income']
-      : [item.kind];
+  const kinds: MovementKind[] = props.series
+    ? ['expense', 'income']
+    : !item
+      ? ['expense', 'income', 'transfer']
+      : item.kind === 'expense' || item.kind === 'income'
+        ? ['expense', 'income']
+        : [item.kind];
   const adjusting = !kinds.includes(kind);
   function changeKind(next: MovementKind) {
     Keyboard.dismiss();
@@ -109,6 +113,7 @@ function MovementPage({
   data,
   kind,
   item,
+  series,
   allocations = [],
   done,
   openCatalog,
@@ -118,6 +123,11 @@ function MovementPage({
   changeKind: (next: MovementKind) => void;
 }) {
   const { bottom } = useSafeAreaInsets();
+  const [goalId, setGoalId] = useState(item?.goalId ?? '');
+  const goals = useResource<Goal[]>(api, kind === 'expense' ? '/goals' : null);
+  const [manualBudget, setManualBudget] = useState(
+    !!item && !item.automaticBudget,
+  );
   const [accountId, setAccountId] = useState(item?.accountId ?? '');
   const [destinationId, setDestinationId] = useState(item?.destinationId ?? '');
   const [categoryId, setCategoryId] = useState(
@@ -129,10 +139,9 @@ function MovementPage({
   const [budgetAmounts, setBudgetAmounts] = useState<Record<string, string>>(
     () =>
       Object.fromEntries(
-        allocations.map(({ budgetId, amountCents }) => [
-          budgetId,
-          editMoney(amountCents),
-        ]),
+        (item?.automaticBudget ? [] : allocations).map(
+          ({ budgetId, amountCents }) => [budgetId, editMoney(amountCents)],
+        ),
       ),
   );
   const [budgetMonth, setBudgetMonth] = useState(date.slice(0, 7));
@@ -155,10 +164,10 @@ function MovementPage({
         candidate.id === item?.accountId ||
         candidate.id === item?.destinationId,
     )
-    .map(({ id, name, balanceCents }) => ({
+    .map(({ id, name, availableCents }) => ({
       value: id,
       label: name,
-      caption: money(balanceCents),
+      caption: money(availableCents),
     }));
   const categoryOptions = data.categories
     .filter(
@@ -173,11 +182,15 @@ function MovementPage({
       value: id,
       label: detail ? name + ' · ' + detail : name,
     }));
-  const [repeat, setRepeat] = useState<Frequency | 'none' | 'split'>('none');
+  const [repeat, setRepeat] = useState<Frequency | 'none' | 'split'>(
+    series ? 'monthly' : 'none',
+  );
   const [end, setEnd] = useState<'never' | 'count' | 'date'>('never');
   const [count, setCount] = useState('');
   const [until, setUntil] = useState('');
-  const [mode, setMode] = useState<'auto' | 'manual'>('auto');
+  const [mode, setMode] = useState<'auto' | 'manual'>(
+    series ? 'manual' : 'auto',
+  );
   const split = repeat === 'split' && kind === 'expense';
   const needsCategory = kind === 'expense' || kind === 'income';
   const recurring =
@@ -230,6 +243,7 @@ function MovementPage({
         }),
         kind,
         accountId,
+        goalId: kind === 'expense' && goalId ? goalId : undefined,
         destinationId: kind === 'transfer' ? destinationId : undefined,
         categoryId: needsCategory ? categoryId : undefined,
         placeId: kind === 'expense' ? placeId || undefined : undefined,
@@ -243,12 +257,10 @@ function MovementPage({
           kind === 'adjustment' ? adjustmentDirection : undefined,
         expectedVersion: item?.version,
         budgetAllocations:
-          budgetAllocations.length || allocations.length
-            ? budgetAllocations
-            : undefined,
+          manualBudget && kind === 'expense' ? budgetAllocations : undefined,
       },
     );
-    done(recurring);
+    done(recurring && (kind === 'income' || kind === 'expense') ? kind : false);
   }
 
   function installmentPreview() {
@@ -289,10 +301,9 @@ function MovementPage({
           prefix="R$"
           prominent
           amountTone={movementTones[kind]}
-          placeholder="0,00"
+          placeholder="00,00"
           value={amount}
           onChangeText={setAmount}
-          keyboardType="decimal-pad"
         />
         <Field
           label="Título (opcional)"
@@ -310,10 +321,56 @@ function MovementPage({
             options={accountOptions}
             searchable
             onChange={(next) => {
+              setGoalId('');
               setAccountId(next);
               if (next === destinationId) setDestinationId('');
             }}
           />
+          {goals.data &&
+            (!!goals.data.length || !!goalId) &&
+            kind === 'expense' &&
+            !recurring && (
+              <View style={form.following}>
+                <SelectField
+                  row
+                  icon="wallet-outline"
+                  label="Pagar com"
+                  value={goalId || 'free'}
+                  options={[
+                    {
+                      value: 'free',
+                      label: account?.restricted
+                        ? 'Saldo da conta'
+                        : 'Saldo livre',
+                    },
+                    ...(goalId && !goals.data.some((g) => g.id === goalId)
+                      ? [
+                          {
+                            value: goalId,
+                            label:
+                              (item?.goalName ?? 'Cofrinho') + ' (arquivado)',
+                          },
+                        ]
+                      : []),
+                    ...goals.data.map((g) => ({
+                      value: g.id,
+                      label: g.name,
+                      caption:
+                        money(g.reservedCents) +
+                        ' · ' +
+                        data.overview.accounts.find((a) => a.id === g.accountId)
+                          ?.name,
+                    })),
+                  ]}
+                  onChange={(id) => {
+                    const goal = goals.data?.find((g) => g.id === id);
+                    setGoalId(goal?.id ?? '');
+                    if (goal) setAccountId(goal.accountId);
+                  }}
+                />
+              </View>
+            )}
+          <ErrorText error={goals.error} />
           {kind === 'transfer' && (
             <View style={form.following}>
               <SelectField
@@ -402,7 +459,7 @@ function MovementPage({
             </View>
           )}
         </Card>
-        {!item && needsCategory && (
+        {!item && needsCategory && !(goalId && kind === 'expense') && (
           <Card>
             <SelectField
               label="Repetição"
@@ -410,7 +467,9 @@ function MovementPage({
               row
               value={recurring ? repeat : 'none'}
               options={[
-                { value: 'none', label: 'Não repetir' },
+                ...(series
+                  ? []
+                  : [{ value: 'none' as const, label: 'Não repetir' }]),
                 { value: 'weekly', label: 'Semanal' },
                 { value: 'fortnight', label: 'Quinzenal (15 dias)' },
                 { value: 'monthly', label: 'Mensal' },
@@ -476,9 +535,10 @@ function MovementPage({
                     ? 'Vencimentos até hoje serão lançados ao salvar. Os próximos entram ao abrir o app a partir da data.'
                     : 'Confirme cada vencimento em Planejar → Recorrências.'}
                 </Text>
-                {!!assigned.length && (
+                {manualBudget && kind === 'expense' && (
                   <Text style={styles.hint}>
-                    O orçamento vale apenas para a primeira ocorrência.
+                    A divisão manual vale só na primeira ocorrência. As demais
+                    seguem a categoria do mês.
                   </Text>
                 )}
               </>
@@ -531,30 +591,57 @@ function MovementPage({
           </Card>
         )}
         {!!budgets.data?.length && (
-          <Fold
-            title={
-              assigned.length
-                ? `Orçamentos vinculados (${assigned.length})`
-                : 'Vincular a orçamentos'
-            }
-          >
-            {budgets.data.map((budget) => (
-              <Field
-                key={budget.id}
-                label={budget.name}
-                prefix="R$"
-                value={budgetAmounts[budget.id] ?? ''}
-                keyboardType="decimal-pad"
-                onChangeText={(value) => {
-                  setBudgetMonth(month);
-                  setBudgetAmounts((current) => ({
-                    ...current,
-                    [budget.id]: value,
-                  }));
-                }}
-              />
-            ))}
-          </Fold>
+          <Card>
+            <Text style={styles.label}>
+              {manualBudget
+                ? 'Orçamentos manuais'
+                : 'Automático: ' +
+                  (budgets.data.find((b) => b.categoryIds?.includes(categoryId))
+                    ?.name ?? 'sem vínculo')}
+            </Text>
+            <Button
+              title={
+                manualBudget
+                  ? 'Usar categoria automaticamente'
+                  : 'Vincular a orçamentos manualmente'
+              }
+              onPress={() => {
+                setBudgetAmounts({});
+                setManualBudget(!manualBudget);
+              }}
+            />
+            {manualBudget && (
+              <Text style={styles.hint}>
+                Deixe os valores vazios para não consumir um orçamento.
+              </Text>
+            )}
+            {manualBudget && (
+              <Fold
+                title={
+                  assigned.length
+                    ? `Orçamentos vinculados (${assigned.length})`
+                    : 'Vincular a orçamentos'
+                }
+              >
+                {budgets.data.map((budget) => (
+                  <Field
+                    key={budget.id}
+                    label={budget.name}
+                    prefix="R$"
+                    value={budgetAmounts[budget.id] ?? ''}
+
+                    onChangeText={(value) => {
+                      setBudgetMonth(month);
+                      setBudgetAmounts((current) => ({
+                        ...current,
+                        [budget.id]: value,
+                      }));
+                    }}
+                  />
+                ))}
+              </Fold>
+            )}
+          </Card>
         )}
         {kind === 'adjustment' ? (
           <Field
@@ -577,7 +664,7 @@ function MovementPage({
             />
           </Fold>
         )}
-        {!item && (
+        {!item && !series && (
           <Button
             title={
               kind === 'adjustment' ? 'Voltar a despesa' : 'Ajuste de abertura'

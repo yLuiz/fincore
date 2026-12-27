@@ -27,6 +27,36 @@ Usar dados de teste e registrar a versão, o dispositivo e o resultado ao repeti
 
 Cada caixa registra o aceite do usuário, não o resultado da compilação.
 
+- [ ] Importação local: testar CSV e OFX, conferir conta, colunas e prévia sem débito. Verificar linhas inválidas, vinculação, descarte, criação com orçamento, retomada e duplicidade ao repetir o arquivo.
+
+- [ ] Início: exibir no máximo os dois primeiros nomes na saudação, preservando o nome completo em Minha conta.
+
+- [ ] Mais → Minha conta: verificar saudação e iniciais após salvar e reabrir, rejeição de nome vazio e exigência de senha apenas na troca de e-mail. Conferir sessão e dados locais preservados.
+
+- [ ] Cofrinhos: ajustar o total já reservado dentro e fora do saldo da conta, conferir saldo livre, histórico e projeção. Aportar acima do objetivo e reduzir a meta sem retirar dinheiro.
+
+- [ ] Resumo mensal: alternar meses e conferir receitas, recorrências, gastos avulsos, limites sem duplicação, aportes estimados, comprometimento e resultado. Verificar que consultar previsões não efetua aportes nem antecipa lançamentos.
+
+- [ ] Nova recorrência: conferir atalhos nas duas sub-abas, inclusive vazias, frequência mensal editável, confirmação manual e retorno à aba correta ao salvar ou voltar.
+
+- [ ] Recorrências: conferir total por aba e valor fora da projeção. Testar ordem decrescente inicial, inversão temporária e persistência independente ao definir o padrão e reabrir.
+
+- [ ] Recorrências: alternar Receitas e Despesas, conferir listas por tipo, estado vazio, data e saldo projetado comuns e acesso às ações de cada ocorrência.
+
+- [ ] Abrir Despesa, Receita e Transferir pelo Início. Conferir aba, cor do valor, campos e botão de salvar ao abrir e ao deslizar.
+
+- [ ] Cofrinhos: verificar os atalhos Aportar e Retirar lado a lado e Histórico abaixo, com ícones e abertura direta. Arquivados devem mostrar somente Histórico.
+
+- [ ] Máscara bancária: digitar 1000010 e conferir 10.000,10, apagar até limpar e testar edição, colagem e saldo negativo nos campos em reais.
+
+- [ ] Menu ⋮ dos cofrinhos: testar edição de nome, objetivo e prazo, exclusão sem movimentações, arquivamento com histórico e encerramento com liberação do saldo. Conferir que arquivados não aparecem para novas despesas.
+
+- [ ] Orçamentos: vincular categorias por mês, conferir consumo de despesa e notificação, divisão manual, ausência de vínculo e bloqueio de duplicidade.
+- [ ] Cofrinhos: pagar despesa avulsa, conferir conta, saldo livre, extrato e histórico; testar saldo insuficiente, correção e estorno.
+
+- [ ] Planejar: conferir os dois limites mensais de janeiro a dezembro de 2027 no lugar das respectivas recorrências, o consumo por vinculação de despesas e a meta anual sem aporte inicial. Verificar preservação do saldo e histórico.
+- [ ] Planejar → Recorrências: conferir as previsões das 12 abas mensais de 2027, sem duplicar a aba geral, valores zerados ou poupança como despesa. Validar contas, início e fim de cada série, último dia do mês quando indicado e dia 1º quando não houver data. Confirmar que nenhuma previsão altera o saldo ou o extrato antes da confirmação manual.
+
 - [ ] Navegação principal: deslizar entre Início, Extrato, Planejar e Mais mostrando a próxima tela. Lançar continua uma ação.
 - [ ] Toque: opacidade suave, sem retângulo temporário; manter arredondado o indicador da aba ativa.
 - [ ] Campos: exemplos, máscaras em reais e datas em calendário personalizado em português.

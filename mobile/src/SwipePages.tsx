@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Keyboard, ScrollView, View } from 'react-native';
 
 export function SwipePages<T extends string>({
@@ -17,42 +23,54 @@ export function SwipePages<T extends string>({
   const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [width, setWidth] = useState(0);
   const index = pages.indexOf(selected);
-  useLayoutEffect(() => {
+  const alignPage = useCallback(() => {
     if (width && index >= 0)
       pager.current?.scrollTo({ x: index * width, animated: false });
   }, [index, width]);
+  useLayoutEffect(() => {
+    const frame = requestAnimationFrame(alignPage);
+    return () => cancelAnimationFrame(frame);
+  }, [alignPage]);
   return (
-    <ScrollView
-      horizontal
-      ref={pager}
-      pagingEnabled
-      directionalLockEnabled
+    <View
       style={hidden ? { display: 'none' } : { flex: 1 }}
-      scrollEnabled={pages.length > 1}
-      showsHorizontalScrollIndicator={false}
       onLayout={(e) => {
         const w = e.nativeEvent.layout.width;
         if (w) setWidth(w);
       }}
-      onScrollBeginDrag={Keyboard.dismiss}
-      onMomentumScrollEnd={(e) => {
-        const next = pages[Math.round(e.nativeEvent.contentOffset.x / width)];
-        if (next && next !== selected) onChange(next);
-      }}
     >
-      {width > 0 &&
-        pages.map((value) => (
-          <View
-            key={value}
-            style={{ width }}
-            accessibilityElementsHidden={value !== selected}
-            importantForAccessibility={
-              value === selected ? 'auto' : 'no-hide-descendants'
-            }
-          >
-            {children(value)}
-          </View>
-        ))}
-    </ScrollView>
+      {/* Mount with a known page width so Android can apply the initial offset. */}
+      {width > 0 && (
+        <ScrollView
+          horizontal
+          ref={pager}
+          pagingEnabled
+          directionalLockEnabled
+          style={{ flex: 1 }}
+          scrollEnabled={pages.length > 1}
+          showsHorizontalScrollIndicator={false}
+          contentOffset={{ x: Math.max(index, 0) * width, y: 0 }}
+          onScrollBeginDrag={Keyboard.dismiss}
+          onMomentumScrollEnd={(e) => {
+            const next =
+              pages[Math.round(e.nativeEvent.contentOffset.x / width)];
+            if (next && next !== selected) onChange(next);
+          }}
+        >
+          {pages.map((value) => (
+            <View
+              key={value}
+              style={{ width }}
+              accessibilityElementsHidden={value !== selected}
+              importantForAccessibility={
+                value === selected ? 'auto' : 'no-hide-descendants'
+              }
+            >
+              {children(value)}
+            </View>
+          ))}
+        </ScrollView>
+      )}
+    </View>
   );
 }

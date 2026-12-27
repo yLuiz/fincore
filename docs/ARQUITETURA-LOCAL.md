@@ -11,7 +11,7 @@
 
 | Armazenamento e chave | Conteúdo e ciclo de vida |
 | --- | --- |
-| SecureStore: fincore.access.v1 | E-mail normalizado e senha no armazenamento protegido do sistema. A senha é comparada localmente. Não há conta remota. |
+| SecureStore: fincore.access.v1 | Nome de exibição opcional, e-mail normalizado e senha no armazenamento protegido do sistema. A senha é comparada localmente. Não há conta remota. |
 | SecureStore: fincore.session.v1 | E-mail da sessão ativa. Sair remove apenas esta chave. Não há expiração automática. |
 | SQLite: fincore.local | Documento JSON de versão 1. Não há criptografia adicional do banco. O login não substitui o bloqueio do aparelho. |
 
@@ -19,12 +19,14 @@ O [modelo de dados](../mobile/src/types.ts) usa identificadores em texto. O cont
 
 - **accounts, categories, places:** cadastros e estado de arquivamento. A conta registra valor inicial, data-base e restrição de uso.
 - **movements:** lançamento vigente, atribuições a orçamentos e histórico de versões com data e cópia dos dados. Corrigir substitui a versão vigente; cancelar exclui seu efeito dos totais, sem apagar o histórico.
-- **budgets:** mês e limite. Consumo é a soma das atribuições de lançamentos não cancelados.
+- **imports:** lotes, linhas interpretadas, identificadores bancários e decisões. O [leitor](../mobile/src/statementParser.ts) processa o arquivo no aparelho. A [conciliação](../mobile/src/localImports.ts) usa conta, data, valor e direção. Criar um lançamento e registrar a decisão compartilham a mesma gravação. O arquivo original não integra o documento.
+- **series:** regras, exceções e ocorrências resolvidas. A ordem padrão de cada sub-aba é uma preferência SQLite separada do documento financeiro.
+- **budgets:** mês, limite e categorias automáticas opcionais. Consumo é a soma das atribuições de lançamentos não cancelados.
 - **goals, entries:** metas por conta e registros de aporte positivo ou retirada negativa agrupados pelo ID da meta.
 
 Valores monetários persistidos usam centavos em texto; os cálculos usam BigInt. Datas financeiras são locais no formato AAAA-MM-DD e meses usam AAAA-MM. O histórico registra o instante em ISO.
 
-**Saldo disponível = total das contas − saldos restritos − reservas.** Transferências debitam e creditam contas distintas e não contam como receita ou despesa. Reservar não altera o saldo financeiro. Uma despesa posterior pode deixar o disponível negativo sem apagar a reserva.
+**Saldo disponível = total das contas − saldos restritos − reservas.** Transferências debitam e creditam contas distintas e não contam como receita ou despesa. Reservar saldo existente não altera o total. Ajustar uma reserva externa altera o total e o reservado pela mesma diferença, sem gerar receita. Pagar com um cofrinho reduz ambos, preservando o saldo livre. Uma despesa posterior pode deixar o disponível negativo sem apagar a reserva.
 
 ## Evolução dos dados
 

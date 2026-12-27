@@ -65,6 +65,7 @@ export type ImportItem = {
   bankConflict: boolean;
 };
 export type Candidate = {
+  title?: string;
   id: string;
   kind: 'income' | 'expense' | 'transfer';
   categoryId: string | null;

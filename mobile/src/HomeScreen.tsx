@@ -1,10 +1,5 @@
 import { Touch as Pressable } from './ui';
-import {
-  StyleSheet,
-  Text,
-  View,
-  type DimensionValue,
-} from 'react-native';
+import { StyleSheet, Text, View, type DimensionValue } from 'react-native';
 import type { FinanceApi } from './api';
 import { TransactionRow } from './Transactions';
 import {
@@ -98,7 +93,9 @@ export function HomeScreen({
     <>
       <View style={{ gap: 3 }}>
         <Text accessibilityRole="header" style={styles.heading}>
-          {name.trim() ? 'Olá, ' + name.trim().split(/\s+/)[0] : 'Visão geral'}
+          {name.trim()
+            ? 'Olá, ' + name.trim().split(/\s+/).slice(0, 2).join(' ')
+            : 'Visão geral'}
         </Text>
         <Text style={styles.hint}>{monthLabel(month)}</Text>
       </View>
@@ -283,10 +280,7 @@ function AccountRow({
       accessibilityRole="button"
       accessibilityLabel={'Gerenciar ' + account.name}
       onPress={onPress}
-      style={[
-        home.account,
-        !last && styles.divider,
-      ]}
+      style={[home.account, !last && styles.divider]}
     >
       <IconBadge
         name={accountIcons[account.kind]}

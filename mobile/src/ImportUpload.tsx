@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { getDocumentAsync } from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import type { FinanceApi } from './api';
@@ -85,7 +85,7 @@ export function ImportUpload({
   return (
     <Card>
       <View style={upload.header}>
-        <IconBadge name="cloud-upload-outline" size={44} />
+        <IconBadge name="document-text-outline" size={44} />
         <Text
           accessibilityRole="header"
           style={[styles.section, { textAlign: 'center' }]}
@@ -96,6 +96,10 @@ export function ImportUpload({
           {file ? file.format.toUpperCase() : 'CSV ou OFX'}
         </Text>
       </View>
+      <Text style={styles.hint}>
+        Leitura local, sem enviar o arquivo ao banco ou à nuvem. Só os
+        lançamentos que você confirmar alteram o saldo.
+      </Text>
       {!accounts.length && (
         <Text style={styles.hint}>
           Cadastre uma conta ativa antes de importar.
@@ -104,13 +108,11 @@ export function ImportUpload({
       <Submit
         title={file ? 'Escolher outro arquivo' : 'Escolher arquivo'}
         variant={file ? 'secondary' : 'primary'}
-        icon="cloud-upload-outline"
+        icon="folder-open-outline"
         submit={async () => {
           const result = await getDocumentAsync({
             type: '*/*',
-            // Android grants read access to the selected content URI. Expo Go's
-            // shared DocumentPicker cache is outside the project's file scope.
-            copyToCacheDirectory: Platform.OS !== 'android',
+            copyToCacheDirectory: true,
           });
           if (result.canceled) return;
           const asset = result.assets[0];
@@ -151,6 +153,12 @@ export function ImportUpload({
           onChange={setAccountId}
           searchable
         />
+      )}
+      {file && (
+        <Text style={styles.hint}>
+          Use uma conta cujo saldo inicial não inclua as movimentações a
+          importar. Se o mesmo lote já existir, ele será reaberto.
+        </Text>
       )}
       {file && !preview && (
         <Submit title="Ler arquivo selecionado" submit={() => read(file)} />

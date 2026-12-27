@@ -96,10 +96,7 @@ export function ImportsScreen({
               accessibilityRole="button"
               accessibilityLabel={'Abrir ' + batch.filename}
               onPress={() => setBatchId(batch.id)}
-              style={[
-                imports.line,
-                index < items.length - 1 && styles.divider,
-              ]}
+              style={[imports.line, index < items.length - 1 && styles.divider]}
             >
               <IconBadge name="document-text-outline" tone="amber" />
               <View style={imports.details}>
@@ -417,6 +414,7 @@ function ItemReview({
                           )?.name,
                           data.places.find(({ id }) => id === candidate.placeId)
                             ?.name,
+                          candidate.title,
                           candidate.source,
                           candidate.note,
                         ]
@@ -440,6 +438,12 @@ function ItemReview({
               )}
               {action === 'create' && (
                 <Card>
+                  {!!detail.data?.items.length && (
+                    <Text style={styles.hint}>
+                      Há lançamentos com a mesma data e valor. Confira os
+                      vínculos antes de criar outro.
+                    </Text>
+                  )}
                   <SelectField
                     label="Categoria"
                     icon="pricetag-outline"

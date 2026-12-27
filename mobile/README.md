@@ -6,7 +6,7 @@ Aplicativo Expo para Android. O [MVP local](../docs/specs/mvp-local.md) não uti
 
 Crie um único acesso local com e-mail e senha de oito ou mais caracteres. Em instalações já configuradas, informe a senha para entrar. Use **Mais → Sair** para bloquear o acesso. A sessão continua ativa mesmo ao fechar ou atualizar o app, até você sair.
 
-O acesso fica no SecureStore. Os dados financeiros ficam no SQLite privado do app, sem criptografia adicional do banco. Não há sincronização, importação bancária ou recuperação remota. Limpar os dados ou desinstalar pode apagar todo o histórico. Use dados de teste.
+O acesso fica no SecureStore. Os dados financeiros ficam no SQLite privado do app, sem criptografia adicional do banco. Não há sincronização ou recuperação remota. A importação por arquivo é local. Limpar os dados ou desinstalar pode apagar todo o histórico. Use dados de teste.
 
 ## Validação
 
@@ -64,3 +64,9 @@ O parâmetro -r mantém os dados da instalação. Confira Success e a hora de at
 
 No Windows, o [plugin de caminhos curtos](withShortCmakePaths.js) reduz o comprimento dos caminhos gerados para CMake/Ninja. Se houver erro de caminho longo, confira se o prebuild aplicou o plugin. Veja também o [checklist de regressão](../docs/VALIDACAO-0.1.0.md).
 
+
+## Importar extrato
+
+Em Mais → Importar extrato, selecione CSV ou OFX em reais (até 1 MiB e 5.000 registros por conta). Confira a conta do app, o separador, a data e as colunas do CSV ou a conta do OFX. Use o saldo anterior ao período como abertura, não o saldo final do extrato. Linhas anteriores à abertura ficam inválidas.
+
+Preparar o lote não cria lançamentos. Revise cada linha: vincule uma movimentação existente, crie uma receita ou despesa categorizada ou descarte com motivo. Transferências devem ser registradas em Lançar e vinculadas. A lista de lotes permite retomar a revisão. O app persiste os registros interpretados e decisões, não o arquivo bruto. Um lote idêntico na mesma conta é reaberto. Em extratos sobrepostos sem identificador confiável, confira os candidatos por data, valor e direção antes de criar uma movimentação.

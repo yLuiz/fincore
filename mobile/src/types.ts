@@ -90,6 +90,9 @@ export type Forecast = {
   today: string;
 };
 export type Movement = {
+  goalId?: string;
+  goalName?: string;
+  automaticBudget?: boolean;
   title?: string;
   repeatLabel?: string;
   id: string;
@@ -132,6 +135,7 @@ export type BudgetAllocation = {
   month: string;
 };
 export type Budget = {
+  categoryIds?: string[];
   id: string;
   name: string;
   month: string;
@@ -141,6 +145,9 @@ export type Budget = {
   exceededCents: string;
 };
 export type Goal = {
+  planningFrom?: string;
+  archived?: boolean;
+  hasHistory?: boolean;
   id: string;
   name: string;
   accountId: string;
@@ -150,4 +157,24 @@ export type Goal = {
   remainingCents: string;
   progressHundredths: string;
 };
-export type GoalEntry = { id: string; amountCents: string; recordedAt: string };
+export type GoalEntry = {
+  adjustment?: 'external' | 'account';
+  month?: string;
+  description?: string;
+  movementId?: string;
+  id: string;
+  amountCents: string;
+  recordedAt: string;
+};
+
+export type MonthlyPlan = {
+  income: string;
+  recurring: string;
+  extra: string;
+  budgets: string;
+  covered: string;
+  deposits: string;
+  committed: string;
+  remaining: string;
+  released: string;
+};

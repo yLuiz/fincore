@@ -1,18 +1,26 @@
-// Keep the decimal separator while editing; never silently truncate cents.
-export function maskMoney(text: string, signed = false, complete = false, previous = '') {
-  const raw = text.trim().replace(/^R\$\s*/, '').replace(/^−/, '-');
+// Digits represent cents; keep strings throughout to avoid rounding.
+export function maskMoney(text: string, signed = false, previous = '') {
+  const raw = text
+    .trim()
+    .replace(/^R\$\s*/, '')
+    .replace(/^−/, '-');
   const sign = signed && raw.startsWith('-') ? '-' : '';
-  let value = raw.slice(sign.length);
-  // Some decimal keyboards send a period even in Portuguese.
-  const deletingGroup = previous.includes('.') && previous.length === text.length + 1;
-  if (!deletingGroup && /^\d*\.\d{0,2}$/.test(value)) value = value.replace('.', ',');
-  else if (/^\d{1,3}(?:\.\d{3})+\.$/.test(value)) value = value.slice(0, -1) + ',';
+  const value = raw.slice(sign.length);
   if (!value) return sign;
-  const parts = /^([\d.]*)(?:,(\d{0,2}))?$/.exec(value);
-  if (!parts) return null;
-  const whole = parts[1].replace(/\./g, '').replace(/^0+(?=\d)/, '');
-  if (!whole && parts[2] === undefined) return sign;
-  const grouped = (whole || '0').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  const fraction = complete ? (parts[2] ?? '').padEnd(2, '0') : parts[2];
-  return sign + grouped + (fraction === undefined ? '' : ',' + fraction);
+  if (!/^[\d.,]+$/.test(value)) return null;
+  const deleting = previous.startsWith(text) && previous.length > text.length;
+  // Preserve decimal amounts pasted from a receipt, but never re-pad backspace.
+  const decimal =
+    !deleting &&
+    /^(\d{1,3}(?:\.\d{3})*|\d+),(\d{1,2})$|^(\d+)\.(\d{1,2})$/.exec(value);
+  const digits = (
+    decimal
+      ? (decimal[1] ?? decimal[3]).replace(/\./g, '') +
+        (decimal[2] ?? decimal[4]).padEnd(2, '0')
+      : value.replace(/\D/g, '')
+  ).replace(/^0+/, '');
+  if (!digits) return deleting ? '' : sign + '00,00';
+  const padded = digits.padStart(4, '0');
+  const whole = padded.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return sign + whole + ',' + padded.slice(-2);
 }

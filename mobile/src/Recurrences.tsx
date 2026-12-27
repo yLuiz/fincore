@@ -1,3 +1,10 @@
+import storage from 'expo-sqlite/kv-store';
+import {
+  readOrders,
+  orderKey,
+  recurrenceList,
+  type Order,
+} from './recurrenceList';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import type { FinanceApi } from './api';
@@ -22,14 +29,50 @@ import {
   styles,
 } from './ui';
 
+const sections = [
+  {
+    value: 'income',
+    label: 'Receitas',
+    selectedTone: { background: '#D3F1DE', text: colors.green },
+  },
+  {
+    value: 'expense',
+    label: 'Despesas',
+    selectedTone: { background: '#FBEAE9', text: '#914F52' },
+  },
+] as const;
+
 type Props = {
+  initialKind?: Upcoming['kind'];
+  onCreate: (kind: Upcoming['kind']) => void;
   api: FinanceApi;
   data: Catalog;
   revision: number;
   onChanged: () => void;
 };
 
-export function Recurrences({ api, data, revision, onChanged }: Props) {
+export function Recurrences({
+  api,
+  data,
+  revision,
+  onChanged,
+  initialKind,
+  onCreate,
+}: Props) {
+  const [kind, setKind] = useState<Upcoming['kind']>(initialKind ?? 'income');
+  const [defaults, setDefaults] = useState(() => readOrders(storage));
+  const [orders, setOrders] = useState(defaults);
+  const [orderError, setOrderError] = useState('');
+  const order = orders[kind];
+  function saveOrder() {
+    try {
+      storage.setItemSync(orderKey(kind), order);
+      setDefaults((current) => ({ ...current, [kind]: order }));
+      setOrderError('');
+    } catch {
+      setOrderError('Não foi possível salvar a ordem padrão. Tente novamente.');
+    }
+  }
   const [end, setEnd] = useState('');
   const [selected, setSelected] = useState<Upcoming>();
   const now = new Date();
@@ -45,6 +88,12 @@ export function Recurrences({ api, data, revision, onChanged }: Props) {
   const forecast = result.data;
   if (result.error) return <ErrorText error={result.error} />;
   if (!forecast) return <Loading />;
+  const { items, total, outside } = recurrenceList(
+    forecast.items,
+    kind,
+    through,
+    order,
+  );
   return (
     <>
       <Card>
@@ -56,22 +105,88 @@ export function Recurrences({ api, data, revision, onChanged }: Props) {
         />
         <Text style={styles.hint}>Saldo atual · {money(forecast.current)}</Text>
         <Text style={styles.section}>
-          Projetado: {money(forecast.projected)}
+          Saldo projetado: {money(forecast.projected)}
         </Text>
         <Text style={styles.hint}>
-          Inclui pendências até a data escolhida. Para cada série que começa
-          depois, mostramos a próxima ocorrência sem somá-la.
+          Inclui receitas e despesas pendentes até a data escolhida. Para cada
+          série que começa depois, mostramos a próxima ocorrência sem somá-la.
         </Text>
       </Card>
-      {!forecast.items.length && (
-        <Card>
-          <Text style={styles.label}>Nenhuma recorrência pendente</Text>
+      <Choices
+        label=""
+        value={kind}
+        options={sections}
+        onChange={(next) => {
+          setKind(next);
+          setOrderError('');
+        }}
+        segmented
+      />
+      <Button
+        icon="add"
+        variant="primary"
+        title={
+          kind === 'income'
+            ? 'Nova receita recorrente'
+            : 'Nova despesa recorrente'
+        }
+        onPress={() => onCreate(kind)}
+      />
+      <Card>
+        <View style={styles.between}>
+          <Text style={styles.label}>Total</Text>
+          <Text
+            style={[
+              styles.section,
+              { color: kind === 'income' ? colors.green : colors.coral },
+            ]}
+          >
+            {money(total)}
+          </Text>
+        </View>
+        {outside !== '0' && (
           <Text style={styles.hint}>
-            Em Lançar, escolha Receita ou Despesa e defina a repetição.
+            Do total, {money(outside)} estão fora da projeção.
+          </Text>
+        )}
+        <Choices<Order>
+          label=""
+          segmented
+          value={order}
+          options={[
+            { value: 'desc', label: 'Maior para menor' },
+            { value: 'asc', label: 'Menor para maior' },
+          ]}
+          onChange={(next) => {
+            setOrders((current) => ({ ...current, [kind]: next }));
+            setOrderError('');
+          }}
+        />
+        {order === defaults[kind] ? (
+          <Text style={styles.hint}>Ordem padrão desta aba</Text>
+        ) : (
+          <Button
+            size="small"
+            title="Definir como padrão"
+            icon="star-outline"
+            onPress={saveOrder}
+          />
+        )}
+        <ErrorText error={orderError} />
+      </Card>
+      {!items.length && (
+        <Card>
+          <Text style={styles.label}>
+            {kind === 'income'
+              ? 'Nenhuma receita recorrente pendente'
+              : 'Nenhuma despesa recorrente pendente'}
+          </Text>
+          <Text style={styles.hint}>
+            Use o botão acima para definir o valor e a frequência.
           </Text>
         </Card>
       )}
-      {forecast.items.map((item) => {
+      {items.map((item) => {
         const category = data.categories.find(
           (c) => c.id === item.categoryId,
         )?.name;

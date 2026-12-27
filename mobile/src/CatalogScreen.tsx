@@ -258,7 +258,7 @@ function AccountEditor({ item, api, done }: FormProps & { item?: Account }) {
   );
   const [restriction, setRestriction] = useState(item?.restriction ?? '');
   const [amount, setAmount] = useState(
-    item ? editMoney(item.openingCents) : '0,00',
+    item ? editMoney(item.openingCents) : '00,00',
   );
   const [date, setDate] = useState(item?.openingDate ?? localDate());
   const save = async (archived?: boolean) => {

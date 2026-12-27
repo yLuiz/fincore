@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { FinanceApi } from './api';
 import { DateField } from './DateField';
-import type { Budget, Catalog, Goal, GoalEntry } from './types';
+import type { Budget, Catalog, Goal, GoalEntry, MonthlyPlan } from './types';
 import {
   Button,
   Card,
@@ -32,54 +32,89 @@ import { useResource } from './useResource';
 
 const sections = [
   { value: 'budgets', label: 'Orçamentos' },
-  { value: 'goals', label: 'Metas' },
+  { value: 'goals', label: 'Cofrinhos' },
   { value: 'series', label: 'Recorrências' },
 ] as const;
-const entryOptions = [
-  { value: 'deposit', label: 'Aportar' },
-  { value: 'withdrawal', label: 'Retirar' },
-] as const;
+type GoalAction = 'adjust' | 'deposit' | 'withdrawal' | 'history';
 
 export function PlanningScreen({
   revision,
-  showSeries,
+  seriesKind,
+  onCreateSeries,
   api,
   data,
   onChanged,
 }: {
   revision: number;
-  showSeries: boolean;
+  seriesKind?: 'income' | 'expense';
+  onCreateSeries: (kind: 'income' | 'expense') => void;
   api: FinanceApi;
   data: Catalog;
   onChanged: () => void;
 }) {
+  const [summary, setSummary] = useState(!seriesKind);
+  const [month, setMonth] = useState(localDate().slice(0, 7));
   const [section, setSection] = useState<'budgets' | 'goals' | 'series'>(
-    showSeries ? 'series' : 'budgets',
+    seriesKind ? 'series' : 'budgets',
   );
   return (
     <>
       <Text accessibilityRole="header" style={styles.heading}>
         Planejamento
       </Text>
+      <Button
+        title="Resumo mensal"
+        variant={summary ? 'primary' : 'secondary'}
+        icon="stats-chart-outline"
+        onPress={() => setSummary(!summary)}
+      />
+
       <Choices
         label=""
-        value={section}
+        value={summary ? 'summary' : section}
         options={sections}
-        onChange={setSection}
+        onChange={(next) => {
+          if (next !== 'summary') {
+            setSection(next);
+            setSummary(false);
+          }
+        }}
         segmented
       />
-      {section === 'series' ? (
-        <Recurrences
+      {summary && (
+        <MonthlySummary
           api={api}
-          data={data}
+          month={month}
+          setMonth={setMonth}
           revision={revision}
-          onChanged={onChanged}
         />
-      ) : section === 'budgets' ? (
-        <BudgetsScreen api={api} />
-      ) : (
-        <GoalsScreen api={api} data={data} onChanged={onChanged} />
       )}
+      {!summary &&
+        (section === 'series' ? (
+          <Recurrences
+            initialKind={seriesKind}
+            onCreate={onCreateSeries}
+            api={api}
+            data={data}
+            revision={revision}
+            onChanged={onChanged}
+          />
+        ) : section === 'budgets' ? (
+          <BudgetsScreen
+            month={month}
+            setMonth={setMonth}
+            revision={revision}
+            api={api}
+            data={data}
+          />
+        ) : (
+          <GoalsScreen
+            revision={revision}
+            api={api}
+            data={data}
+            onChanged={onChanged}
+          />
+        ))}
     </>
   );
 }
@@ -91,11 +126,9 @@ function shiftMonth(month: string, delta: number) {
   return localDate(forecast).slice(0, 7);
 }
 
-function BudgetsScreen({ api }: { api: FinanceApi }) {
-  const [month, setMonth] = useState(localDate().slice(0, 7));
+type PeriodProps = { month: string; setMonth: (month: string) => void };
+function Period({ month, setMonth }: PeriodProps) {
   const [selectingPeriod, setSelectingPeriod] = useState(false);
-  const [editor, setEditor] = useState<Budget | 'new'>();
-  const budgets = useResource<Budget[]>(api, '/budgets?month=' + month);
   return (
     <>
       <View style={plan.period}>
@@ -136,6 +169,91 @@ function BudgetsScreen({ api }: { api: FinanceApi }) {
           )}
         </Sheet>
       )}
+    </>
+  );
+}
+function MonthlySummary({
+  api,
+  month,
+  setMonth,
+  revision,
+}: PeriodProps & { api: FinanceApi; revision: number }) {
+  const result = useResource<MonthlyPlan>(
+    api,
+    '/monthly-plan?month=' + month,
+    revision,
+  );
+  const p = result.data;
+  function row(label: string, value: string, highlight = false) {
+    return (
+      <View style={styles.between}>
+        <Text style={[highlight ? styles.label : styles.hint, plan.grow]}>
+          {label}
+        </Text>
+        <Text
+          style={[
+            styles.number,
+            highlight && {
+              color: value.startsWith('-') ? colors.coral : colors.green,
+            },
+          ]}
+        >
+          {money(value)}
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <Card>
+      <Period month={month} setMonth={setMonth} />
+      {result.error ? (
+        <ErrorText error={result.error} />
+      ) : !p ? (
+        <Loading />
+      ) : (
+        <>
+          {row('Receitas previstas', p.income, true)}
+          {row('Despesas recorrentes', p.recurring)}
+          {p.extra !== '0' && row('Despesas avulsas', p.extra)}
+          {row('Orçamentos', p.budgets)}
+          {p.covered !== '0' &&
+            row('Já incluído nas despesas', '-' + p.covered)}
+          {row('Aportes planejados', p.deposits)}
+          <View style={plan.record}>
+            {row('Total comprometido', p.committed)}
+          </View>
+          {p.released !== '0' && row('Recursos dos cofrinhos', p.released)}
+          {row('Saldo livre projetado', p.remaining, true)}
+          <Text style={styles.hint}>
+            Resultado do mês, sem saldo anterior. Inclui benefícios restritos e
+            lançamentos já realizados. Aportes incluem depósitos feitos e
+            estimativas para cofrinhos com prazo. Não há débito automático.
+          </Text>
+        </>
+      )}
+    </Card>
+  );
+}
+function BudgetsScreen({
+  month,
+  setMonth,
+  api,
+  data,
+  revision,
+}: PeriodProps & {
+  api: FinanceApi;
+  data: Catalog;
+  revision: number;
+}) {
+  const [editor, setEditor] = useState<Budget | 'new'>();
+  const budgets = useResource<Budget[]>(
+    api,
+    '/budgets?month=' + month,
+    revision,
+  );
+  return (
+    <>
+      <Period month={month} setMonth={setMonth} />
       <ErrorText error={budgets.error} />
       {budgets.error && (
         <Button title="Atualizar orçamentos" onPress={budgets.reload} />
@@ -165,6 +283,7 @@ function BudgetsScreen({ api }: { api: FinanceApi }) {
       />
       {editor && (
         <BudgetEditor
+          categories={data.categories}
           api={api}
           month={month}
           budget={editor === 'new' ? undefined : editor}
@@ -222,6 +341,7 @@ function LabelValue({ label, cents }: { label: string; cents: string }) {
 }
 
 function BudgetEditor({
+  categories,
   api,
   month,
   budget,
@@ -230,16 +350,18 @@ function BudgetEditor({
 }: {
   api: FinanceApi;
   month: string;
+  categories: Catalog['categories'];
   budget?: Budget;
   close: () => void;
   done: () => void;
 }) {
   const [name, setName] = useState('');
+  const [categoryIds, setCategories] = useState(budget?.categoryIds ?? []);
   const [limit, setLimit] = useState(
     budget ? editMoney(budget.limitCents) : '',
   );
   return (
-    <Sheet title={budget ? 'Ajustar limite' : 'Novo orçamento'} close={close}>
+    <Sheet title={budget ? 'Editar orçamento' : 'Novo orçamento'} close={close}>
       <Text style={styles.hint}>
         {budget ? budget.name : monthLabel(month)}
       </Text>
@@ -252,20 +374,52 @@ function BudgetEditor({
           maxLength={120}
         />
       )}
-      <Field
-        label="Limite"
-        prefix="R$"
-        value={limit}
-        onChangeText={setLimit}
-        keyboardType="decimal-pad"
-      />
+      <Field label="Limite" prefix="R$" value={limit} onChangeText={setLimit} />
+      <Text style={styles.label}>Categorias automáticas</Text>
+      <Text style={styles.hint}>
+        Novas despesas dessas categorias usam o limite deste mês, inclusive por
+        notificação.
+      </Text>
+      {categories
+        .filter(
+          (c) =>
+            c.kind === 'expense' && (!c.archived || categoryIds.includes(c.id)),
+        )
+        .map((c) => {
+          const selected = categoryIds.includes(c.id);
+          return (
+            <Pressable
+              key={c.id}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: selected }}
+              style={[styles.between, { paddingVertical: 12 }]}
+              onPress={() =>
+                setCategories((ids) =>
+                  selected ? ids.filter((id) => id !== c.id) : [...ids, c.id],
+                )
+              }
+            >
+              <Text style={styles.label}>{c.name}</Text>
+              <Icon name={selected ? 'checkbox-outline' : 'square-outline'} />
+            </Pressable>
+          );
+        })}
       <Submit
-        title={budget ? 'Salvar limite' : 'Criar orçamento'}
+        title={budget ? 'Salvar orçamento' : 'Criar orçamento'}
         submit={async () => {
           const limitCents = parseMoney(limit);
           if (budget)
-            await api.write('/budgets/' + budget.id, 'PATCH', { limitCents });
-          else await api.write('/budgets', 'POST', { month, name, limitCents });
+            await api.write('/budgets/' + budget.id, 'PATCH', {
+              limitCents,
+              categoryIds,
+            });
+          else
+            await api.write('/budgets', 'POST', {
+              month,
+              name,
+              limitCents,
+              categoryIds,
+            });
           done();
         }}
       />
@@ -274,29 +428,59 @@ function BudgetEditor({
 }
 
 function GoalsScreen({
+  revision,
   api,
   data,
   onChanged,
 }: {
   api: FinanceApi;
   data: Catalog;
+  revision: number;
   onChanged: () => void;
 }) {
-  const goals = useResource<Goal[]>(api, '/goals');
-  const [creating, setCreating] = useState(false);
-  const [active, setActive] = useState<Goal>();
+  const [archived, setArchived] = useState(false);
+  const goals = useResource<Goal[]>(
+    api,
+    archived ? '/goals?archived=true' : '/goals',
+    revision,
+  );
+  const [editor, setEditor] = useState<Goal | 'new'>();
+  const [menu, setMenu] = useState<Goal>();
+  const [operation, setOperation] = useState<'archive' | 'close' | 'delete'>();
+  const dismiss = () => {
+    setMenu(undefined);
+    setOperation(undefined);
+  };
+  const done = () => {
+    dismiss();
+    setEditor(undefined);
+    goals.reload();
+    onChanged();
+  };
+  const [active, setActive] = useState<{ goal: Goal; action: GoalAction }>();
   const accounts = data.overview.accounts.filter(
     (account) => !account.archived && !account.restricted,
   );
   return (
     <>
+      <Button
+        variant="quiet"
+        title={archived ? 'Ver ativos' : 'Ver arquivados'}
+        onPress={() => setArchived(!archived)}
+      />
       <ErrorText error={goals.error} />
-      {goals.error && <Button title="Atualizar metas" onPress={goals.reload} />}
-      {!goals.data && !goals.error && <Loading label="Carregando metas…" />}
+      {goals.error && (
+        <Button title="Atualizar cofrinhos" onPress={goals.reload} />
+      )}
+      {!goals.data && !goals.error && <Loading label="Carregando cofrinhos…" />}
       {goals.data?.length === 0 && (
         <EmptyState
           icon="flag-outline"
-          title="Nenhuma meta cadastrada"
+          title={
+            archived
+              ? 'Nenhum cofrinho arquivado'
+              : 'Nenhum cofrinho cadastrado'
+          }
           description="Separe parte do saldo para um objetivo."
         />
       )}
@@ -316,46 +500,168 @@ function GoalsScreen({
                 <Text style={styles.label}>{goal.name}</Text>
                 {account && <Text style={styles.hint}>{account}</Text>}
               </View>
-              <Text style={plan.positive}>{progress}%</Text>
-            </View>
-            <View style={styles.between}>
-              <LabelValue label="Reservado" cents={goal.reservedCents} />
-              <LabelValue label="Objetivo" cents={goal.targetCents} />
-            </View>
-            <ProgressBar percent={Number(goal.progressHundredths) / 100} />
-            <View style={styles.between}>
-              <Text style={plan.positive}>
-                Faltam {money(goal.remainingCents)}
-              </Text>
-              {!!goal.dueDate && (
-                <Text style={styles.hint}>{displayDate(goal.dueDate)}</Text>
+              {!archived && (
+                <>
+                  <Text style={plan.positive}>{progress}%</Text>
+                  <IconButton
+                    icon="ellipsis-vertical"
+                    label={'Opções de ' + goal.name}
+                    onPress={() => setMenu(goal)}
+                  />
+                </>
               )}
             </View>
-            <Button title="Gerenciar reserva" onPress={() => setActive(goal)} />
+            {!archived && (
+              <>
+                <View style={styles.between}>
+                  <LabelValue label="Reservado" cents={goal.reservedCents} />
+                  <LabelValue label="Objetivo" cents={goal.targetCents} />
+                </View>
+                <ProgressBar percent={Number(goal.progressHundredths) / 100} />
+                <View style={styles.between}>
+                  <Text style={plan.positive}>
+                    {goal.remainingCents === '0'
+                      ? 'Objetivo atingido'
+                      : 'Faltam ' + money(goal.remainingCents)}
+                  </Text>
+                  {!!goal.dueDate && (
+                    <Text style={styles.hint}>{displayDate(goal.dueDate)}</Text>
+                  )}
+                </View>
+              </>
+            )}
+            {!archived && (
+              <View style={plan.goalHead}>
+                <View style={plan.grow}>
+                  <Button
+                    title="Aportar"
+                    icon="arrow-up-outline"
+                    variant="primary"
+                    onPress={() => setActive({ goal, action: 'deposit' })}
+                  />
+                </View>
+                <View style={plan.grow}>
+                  <Button
+                    title="Retirar"
+                    icon="arrow-down-outline"
+                    onPress={() => setActive({ goal, action: 'withdrawal' })}
+                  />
+                </View>
+              </View>
+            )}
+            <Button
+              title="Histórico"
+              variant="quiet"
+              icon="time-outline"
+              onPress={() => setActive({ goal, action: 'history' })}
+            />
           </Card>
         );
       })}
-      <Button
-        title="Nova meta"
-        variant="primary"
-        icon="add"
-        onPress={() => setCreating(true)}
-      />
-      {creating && (
+      {!archived && (
+        <Button
+          title="Novo cofrinho"
+          variant="primary"
+          icon="add"
+          onPress={() => setEditor('new')}
+        />
+      )}
+      {menu && (
+        <Sheet title={menu.name} close={dismiss}>
+          {!operation ? (
+            <>
+              <Button
+                title="Editar"
+                onPress={() => {
+                  setEditor(menu);
+                  dismiss();
+                }}
+              />
+              <Button
+                title="Ajustar saldo reservado"
+                icon="options-outline"
+                onPress={() => {
+                  setActive({ goal: menu, action: 'adjust' });
+                  dismiss();
+                }}
+              />
+              {menu.reservedCents !== '0' ? (
+                <Button
+                  title="Encerrar e liberar saldo"
+                  onPress={() => setOperation('close')}
+                />
+              ) : (
+                <Button
+                  title="Arquivar"
+                  onPress={() => setOperation('archive')}
+                />
+              )}
+              {!menu.hasHistory && menu.reservedCents === '0' && (
+                <Button
+                  title="Excluir"
+                  onPress={() => setOperation('delete')}
+                />
+              )}
+              {menu.hasHistory && (
+                <Text style={styles.hint}>
+                  O histórico será preservado. Cofrinhos com movimentações não
+                  podem ser excluídos.
+                </Text>
+              )}
+            </>
+          ) : (
+            <>
+              <Text style={styles.label}>
+                {operation === 'delete'
+                  ? 'Excluir definitivamente este cofrinho? Esta ação não pode ser desfeita.'
+                  : operation === 'archive'
+                    ? 'Arquivar este cofrinho e manter o histórico?'
+                    : 'Liberar ' +
+                      money(menu.reservedCents) +
+                      ' para o saldo livre de ' +
+                      data.overview.accounts.find(
+                        (a) => a.id === menu.accountId,
+                      )?.name +
+                      ' e arquivar o cofrinho?'}
+              </Text>
+              <Submit
+                title={
+                  {
+                    delete: 'Confirmar exclusão',
+                    archive: 'Confirmar arquivamento',
+                    close: 'Confirmar encerramento',
+                  }[operation]
+                }
+                submit={async () => {
+                  await api.write(
+                    '/goals/' + menu.id + '/' + operation,
+                    'POST',
+                    { reservedCents: menu.reservedCents },
+                  );
+                  done();
+                }}
+              />
+              <Button title="Cancelar" variant="quiet" onPress={dismiss} />
+            </>
+          )}
+        </Sheet>
+      )}
+      {editor && (
         <GoalEditor
           api={api}
           accounts={accounts}
-          close={() => setCreating(false)}
-          done={() => {
-            setCreating(false);
-            goals.reload();
-          }}
+          goal={editor === 'new' ? undefined : editor}
+          close={() => setEditor(undefined)}
+          done={done}
         />
       )}
       {active && (
         <GoalReserve
           api={api}
-          goal={goals.data?.find(({ id }) => id === active.id) ?? active}
+          action={active.action}
+          goal={
+            goals.data?.find(({ id }) => id === active.goal.id) ?? active.goal
+          }
           close={() => setActive(undefined)}
           onChanged={() => {
             goals.reload();
@@ -368,37 +674,44 @@ function GoalsScreen({
 }
 
 function GoalEditor({
+  goal,
   api,
   accounts,
   close,
   done,
 }: {
   api: FinanceApi;
+  goal?: Goal;
   accounts: Catalog['overview']['accounts'];
   close: () => void;
   done: () => void;
 }) {
-  const [name, setName] = useState('');
-  const [target, setTarget] = useState('');
-  const [dueDate, setDueDate] = useState('');
+  const [name, setName] = useState(goal?.name ?? '');
+  const [target, setTarget] = useState(goal ? editMoney(goal.targetCents) : '');
+  const [dueDate, setDueDate] = useState(goal?.dueDate ?? '');
   const [accountId, setAccountId] = useState(
-    accounts.length === 1 ? accounts[0].id : '',
+    goal?.accountId ?? (accounts.length === 1 ? accounts[0].id : ''),
   );
   return (
-    <Sheet title="Nova meta" close={close}>
+    <Sheet title={goal ? 'Editar cofrinho' : 'Novo cofrinho'} close={close}>
       <Field
-        label="Nome da meta"
+        label="Nome do cofrinho"
         placeholder="Ex.: Reserva de emergência"
         value={name}
         onChangeText={setName}
         maxLength={120}
       />
-      <Choices
-        label="Conta de uso livre"
-        value={accountId}
-        options={accounts.map(({ id, name: label }) => ({ value: id, label }))}
-        onChange={setAccountId}
-      />
+      {!goal && (
+        <Choices
+          label="Conta de uso livre"
+          value={accountId}
+          options={accounts.map(({ id, name: label }) => ({
+            value: id,
+            label,
+          }))}
+          onChange={setAccountId}
+        />
+      )}
       {!accounts.length && (
         <Text style={styles.hint}>
           Cadastre uma conta de uso livre para criar a meta.
@@ -409,8 +722,8 @@ function GoalEditor({
         prefix="R$"
         value={target}
         onChangeText={setTarget}
-        keyboardType="decimal-pad"
       />
+      <Text style={styles.hint}>O objetivo não limita os aportes.</Text>
       <DateField
         label="Prazo (opcional)"
         value={dueDate}
@@ -418,15 +731,19 @@ function GoalEditor({
         optional
       />
       <Submit
-        title="Criar meta"
+        title={goal ? 'Salvar alterações' : 'Criar cofrinho'}
         submit={async () => {
           if (!accountId) throw new Error('Selecione uma conta de uso livre.');
-          await api.write('/goals', 'POST', {
-            name,
-            accountId,
-            dueDate: dueDate || undefined,
-            targetCents: parseMoney(target),
-          });
+          await api.write(
+            goal ? '/goals/' + goal.id : '/goals',
+            goal ? 'PATCH' : 'POST',
+            {
+              name,
+              accountId,
+              dueDate: dueDate || undefined,
+              targetCents: parseMoney(target),
+            },
+          );
           done();
         }}
       />
@@ -435,58 +752,90 @@ function GoalEditor({
 }
 
 function GoalReserve({
+  action,
   api,
   goal,
   close,
   onChanged,
 }: {
+  action: GoalAction;
   api: FinanceApi;
   goal: Goal;
   close: () => void;
   onChanged: () => void;
 }) {
-  const [action, setAction] = useState<'deposit' | 'withdrawal'>('deposit');
   const [amount, setAmount] = useState('');
-  const [showHistory, setShowHistory] = useState(false);
+  const [origin, setOrigin] = useState<'account' | 'external' | ''>('');
+  const adjusting = action === 'adjust';
+  const showHistory = action === 'history';
+  const title = {
+    adjust: 'Ajustar saldo',
+    deposit: 'Aportar',
+    withdrawal: 'Retirar',
+    history: 'Histórico',
+  }[action];
   const history = useResource<GoalEntry[]>(
     api,
     showHistory ? '/goals/' + goal.id + '/history' : null,
   );
   return (
-    <Sheet title={goal.name} close={close}>
-      <LabelValue label="Reservado" cents={goal.reservedCents} />
-      <Choices
-        label=""
-        value={action}
-        options={entryOptions}
-        onChange={setAction}
-        segmented
-      />
-      <Field
-        label="Valor"
-        prefix="R$"
-        value={amount}
-        onChangeText={setAmount}
-        keyboardType="decimal-pad"
-      />
-      <Submit
-        title={action === 'deposit' ? 'Confirmar aporte' : 'Confirmar retirada'}
-        submit={async () => {
-          await api.write('/goals/' + goal.id + '/entries', 'POST', {
-            action,
-            amountCents: parseMoney(amount),
-          });
-          setAmount('');
-          history.reload();
-          onChanged();
-        }}
-      />
-      <Button
-        title={showHistory ? 'Ocultar histórico' : 'Histórico da reserva'}
-        variant="quiet"
-        icon="time-outline"
-        onPress={() => setShowHistory((current) => !current)}
-      />
+    <Sheet title={title + ' · ' + goal.name} close={close}>
+      {!showHistory && (
+        <>
+          <LabelValue label="Reservado" cents={goal.reservedCents} />
+          <Field
+            label={adjusting ? 'Novo total reservado' : 'Valor'}
+            prefix="R$"
+            value={amount}
+            onChangeText={setAmount}
+          />
+          {adjusting && (
+            <>
+              <Text style={styles.hint}>
+                Informe o total já guardado, não apenas a diferença. O ajuste
+                não conta como receita ou aporte do mês.
+              </Text>
+              <Choices
+                label="Como tratar a diferença?"
+                value={origin}
+                options={[
+                  { value: 'external', label: 'Fora do saldo da conta' },
+                  { value: 'account', label: 'Já incluída na conta' },
+                ]}
+                onChange={setOrigin}
+              />
+              {!!origin && (
+                <Text style={styles.hint}>
+                  {origin === 'external'
+                    ? 'O saldo total da conta será corrigido junto com a reserva. O saldo livre não muda.'
+                    : 'A diferença será reservada ou liberada no saldo livre. O total da conta não muda.'}
+                </Text>
+              )}
+            </>
+          )}
+          <Submit
+            title={
+              adjusting
+                ? 'Confirmar ajuste'
+                : action === 'deposit'
+                  ? 'Confirmar aporte'
+                  : 'Confirmar retirada'
+            }
+            submit={async () => {
+              await api.write('/goals/' + goal.id + '/entries', 'POST', {
+                action,
+                ...(adjusting && {
+                  adjustment: origin,
+                  expectedReserved: goal.reservedCents,
+                }),
+                amountCents: parseMoney(amount, adjusting),
+              });
+              close();
+              onChanged();
+            }}
+          />
+        </>
+      )}
       {showHistory && (
         <>
           <ErrorText error={history.error} />
@@ -501,13 +850,15 @@ function GoalReserve({
             <View key={entry.id} style={[styles.between, plan.record]}>
               <View style={plan.grow}>
                 <Text style={styles.label}>
-                  {entry.amountCents.startsWith('-') ? 'Retirada' : 'Aporte'}
+                  {entry.description ??
+                    (entry.amountCents.startsWith('-') ? 'Retirada' : 'Aporte')}
                 </Text>
                 <Text style={styles.hint}>
                   {new Date(entry.recordedAt).toLocaleString('pt-BR')}
                 </Text>
               </View>
               <Text style={styles.number}>
+                {entry.amountCents.startsWith('-') ? '− ' : '+ '}
                 {money(entry.amountCents.replace(/^-/, ''))}
               </Text>
             </View>
